@@ -1,7 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ChangePasswordRequestSchema, LoginRequestSchema } from '@erp/contracts';
+import {
+  ChangePasswordRequestSchema,
+  LoginRequestSchema,
+  ResendLoginOtpRequestSchema,
+  VerifyLoginOtpRequestSchema,
+} from '@erp/contracts';
 import { highestTier } from '@erp/permissions';
-import type { ResetPasswordResponse, SessionResponse } from '@erp/contracts';
+import type { OtpChallengeResponse, ResetPasswordResponse, SessionResponse } from '@erp/contracts';
 import type { Session, User } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service.js';
 import { BranchContextService } from '../../common/branch-context/branch-context.service.js';
@@ -20,12 +25,14 @@ import type { TxClient } from '../../common/prisma/scoped-prisma.service.js';
 import { TransactionService } from '../../common/prisma/transaction.service.js';
 import {
   GENERIC_LOGIN_ERROR,
+  GENERIC_OTP_ERROR,
   IP_FAILURE_LIMIT,
   IP_WINDOW_MS,
   LOCKOUT_MS,
   MAX_FAILED_LOGINS,
 } from './auth.constants.js';
 import type { AuthContext, RequestInfo } from './auth.types.js';
+import { LoginOtpService } from './login-otp.service.js';
 import { canManage } from '../users/user-policy.js';
 import { checkPasswordPolicy } from './password-policy.js';
 import { PasswordService } from './password.service.js';
@@ -38,6 +45,10 @@ export interface IssuedSession {
   response: SessionResponse;
 }
 
+/** A correct password either opens a session at once or, for a Super Admin, asks for the SMS code first. */
+export type LoginOutcome =
+  { kind: 'session'; issued: IssuedSession } | { kind: 'otp'; challenge: OtpChallengeResponse };
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -48,9 +59,10 @@ export class AuthService {
     @Inject(BranchContextService) private readonly contexts: BranchContextService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly env: Env,
+    @Inject(LoginOtpService) private readonly otp: LoginOtpService,
   ) {}
 
-  async login(info: RequestInfo, body: unknown): Promise<IssuedSession> {
+  async login(info: RequestInfo, body: unknown): Promise<LoginOutcome> {
     const { username, password } = LoginRequestSchema.parse(body);
     await this.assertIpNotThrottled(info.ipAddress);
 
@@ -75,14 +87,22 @@ export class AuthService {
           newValue: { reason: 'locked' },
         }),
       );
-      const minutes = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000));
-      throw new TooManyRequestsError(
-        `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
-      );
+      this.assertNotLocked(user);
     }
     if (!passwordOk) {
       await this.recordLoginFailure(info, user, 'wrong_password');
       throw new UnauthenticatedError(GENERIC_LOGIN_ERROR);
+    }
+
+    // A Super Admin is not signed in by the password alone: a code goes to their phone first. The failed-attempt
+    // counter is left as it is until the code is entered, so wrong codes still add up towards a lockout.
+    if (await this.isSuperAdmin(user.id)) {
+      const challenge = await this.otp.start(user, info.ipAddress);
+      await this.audited(info, user.id, (tx) =>
+        this.audit.record(tx, { action: 'LOGIN_OTP_SENT', entityType: 'User', entityId: user.id }),
+      );
+      void this.otp.tidy().catch(() => undefined);
+      return { kind: 'otp', challenge };
     }
 
     const issued = await this.audited(info, user.id, async (tx) => {
@@ -93,7 +113,66 @@ export class AuthService {
       await this.audit.record(tx, { action: 'LOGIN', entityType: 'User', entityId: user.id });
       return this.issueSession(user, info);
     });
-    return issued;
+    return { kind: 'session', issued };
+  }
+
+  /** Second step of a Super Admin sign-in: the code that was sent by SMS. */
+  async verifyLoginOtp(info: RequestInfo, body: unknown): Promise<IssuedSession> {
+    const { challengeId, otp } = VerifyLoginOtpRequestSchema.parse(body);
+    await this.assertIpNotThrottled(info.ipAddress);
+
+    const result = await this.otp.check(challengeId, otp);
+    if (result.kind === 'invalid') {
+      await this.recordLoginFailure(info, null, 'otp_challenge_invalid');
+      throw new UnauthenticatedError(GENERIC_OTP_ERROR);
+    }
+    const { user } = result;
+    this.assertNotLocked(user);
+    if (result.kind === 'wrong') {
+      await this.recordLoginFailure(info, user, 'wrong_otp');
+      throw new UnauthenticatedError(
+        result.attemptsLeft > 0
+          ? `That code is not correct. ${result.attemptsLeft} ${result.attemptsLeft === 1 ? 'try' : 'tries'} left.`
+          : 'Too many wrong codes. Sign in again.',
+      );
+    }
+
+    return this.audited(info, user.id, async (tx) => {
+      // Only one request can use the code up, so a code cannot open two sessions.
+      const used = await tx.loginOtpChallenge.updateMany({
+        where: { id: result.challenge.id, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      if (used.count !== 1) throw new UnauthenticatedError(GENERIC_OTP_ERROR);
+      await tx.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+      });
+      await this.audit.record(tx, {
+        action: 'LOGIN',
+        entityType: 'User',
+        entityId: user.id,
+        newValue: { method: 'password+otp' },
+      });
+      return this.issueSession(user, info);
+    });
+  }
+
+  /** Sends a new code for a sign-in that is waiting for one. */
+  async resendLoginOtp(info: RequestInfo, body: unknown): Promise<OtpChallengeResponse> {
+    const { challengeId } = ResendLoginOtpRequestSchema.parse(body);
+    await this.assertIpNotThrottled(info.ipAddress);
+    const resent = await this.otp.resend(challengeId);
+    if (!resent) throw new UnauthenticatedError(GENERIC_OTP_ERROR);
+    await this.audited(info, resent.user.id, (tx) =>
+      this.audit.record(tx, {
+        action: 'LOGIN_OTP_SENT',
+        entityType: 'User',
+        entityId: resent.user.id,
+        newValue: { resend: true },
+      }),
+    );
+    return resent.response;
   }
 
   async logout(info: RequestInfo, token: string | undefined): Promise<void> {
@@ -213,6 +292,22 @@ export class AuthService {
       });
     });
     return { temporaryPassword };
+  }
+
+  private assertNotLocked(user: User): void {
+    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+      const minutes = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000));
+      throw new TooManyRequestsError(
+        `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+      );
+    }
+  }
+
+  private async isSuperAdmin(userId: string): Promise<boolean> {
+    const rows = await this.prisma.userRole.count({
+      where: { userId, role: { name: 'SUPER_ADMIN' } },
+    });
+    return rows > 0;
   }
 
   private async issueSession(user: User, info: RequestInfo): Promise<IssuedSession> {

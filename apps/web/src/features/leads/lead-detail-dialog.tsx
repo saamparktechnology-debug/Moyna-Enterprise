@@ -28,7 +28,7 @@ export function LeadDetailDialog({ leadId, onClose, onEdit, onConverted }: Props
   const lead = query.data;
   const manage = can('leads.manage');
   const open = lead ? isOpenStage(lead.stage) : false;
-  const assignees = useAssignees(Boolean(lead) && manage && open);
+  const assignees = useAssignees(Boolean(lead) && manage && open, lead?.branchId);
   const m = useLeadMutations();
   const [problem, setProblem] = useState<Problem | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});

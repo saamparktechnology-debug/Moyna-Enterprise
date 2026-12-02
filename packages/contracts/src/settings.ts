@@ -21,6 +21,19 @@ export interface SettingDefinition {
 
 const text = (max: number, min = 1) => z.string().trim().min(min).max(max);
 
+/** The company logo is kept as a small image inside the setting itself (a data URL), so it needs no file storage. */
+export const COMPANY_LOGO_KEY = 'company.logo';
+export const COMPANY_LOGO_MAX_CHARS = 90_000;
+export const COMPANY_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+const LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** The name and logo shown in the sidebar, for everyone who is signed in. */
+export const BrandingSchema = z.object({
+  companyName: z.string().nullable(),
+  logoDataUrl: z.string().nullable(),
+});
+export type Branding = z.infer<typeof BrandingSchema>;
+
 export const SETTING_DEFINITIONS = [
   {
     key: 'company.name',
@@ -29,6 +42,18 @@ export const SETTING_DEFINITIONS = [
     description: 'The trading name of the business.',
     type: 'text',
     schema: text(120),
+  },
+  {
+    key: COMPANY_LOGO_KEY,
+    group: 'company',
+    label: 'Company logo',
+    description:
+      'Shown in the sidebar in place of the default logo. A PNG, JPEG or WebP image; it is shrunk to fit automatically. Square works best.',
+    type: 'text',
+    schema: z
+      .string()
+      .max(COMPANY_LOGO_MAX_CHARS, 'The logo is too large. Use a smaller image')
+      .regex(LOGO_DATA_URL, 'The logo must be a PNG, JPEG or WebP image'),
   },
   {
     key: 'company.full_duty_hours',
@@ -138,6 +163,19 @@ export const SETTING_DEFINITIONS = [
     label: 'Exchange approval limit (rupees)',
     description:
       'The most an Admin may approve as the valuation of an exchange. Above it only a Super Admin may approve. Leave it unset for no limit.',
+    type: 'amount',
+    schema: z
+      .string()
+      .trim()
+      .regex(/^\d+(\.\d{1,2})?$/, 'Enter an amount in rupees, such as 50000 or 50000.50')
+      .refine((value) => Number(value) > 0, 'Enter an amount above zero'),
+  },
+  {
+    key: 'approvals.tradein_admin_limit',
+    group: 'approvals',
+    label: 'Outside trade-in approval limit (rupees)',
+    description:
+      'The most an Admin may approve as the value of a vehicle taken in from another company against a sale. Above it only a Super Admin may approve. Leave it unset to use the exchange approval limit.',
     type: 'amount',
     schema: z
       .string()

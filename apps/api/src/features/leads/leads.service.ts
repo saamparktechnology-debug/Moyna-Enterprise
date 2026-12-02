@@ -115,8 +115,10 @@ export class LeadsService {
 
   /** The people a lead in this branch can be given to: active users who work in the branch, and Super Admins. */
   async assignees(rawBranchId: unknown): Promise<LeadAssignee[]> {
-    const branchId =
-      typeof rawBranchId === 'string' && rawBranchId ? rawBranchId : this.resolveBranch(undefined);
+    // A branch that is not one of the user's is refused, like everywhere else a branch is named.
+    const branchId = this.resolveBranch(
+      typeof rawBranchId === 'string' && rawBranchId ? rawBranchId : undefined,
+    );
     return this.transactions.run(async (tx) => {
       const users = await tx.user.findMany({
         where: {

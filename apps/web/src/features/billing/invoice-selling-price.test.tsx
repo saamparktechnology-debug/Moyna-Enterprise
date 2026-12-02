@@ -22,9 +22,9 @@ const open = async (sellingPrice: string | null) => {
   return screen.findByRole('dialog', { name: 'New invoice' });
 };
 const choose = async (dialog: HTMLElement) => {
-  await userEvent.type(within(dialog).getByLabelText('Item'), 'BATT');
+  await userEvent.type(within(dialog).getByLabelText('Item for line 1'), 'BATT');
   await userEvent.selectOptions(
-    await within(dialog).findByLabelText('Matching items for Item'),
+    await within(dialog).findByLabelText('Matching items for Item for line 1'),
     ITEM_ID,
   );
 };
@@ -33,19 +33,19 @@ describe('the price of an assembled item on an invoice', () => {
   it('starts from the selling price that was set when it was assembled', async () => {
     const dialog = await open('95000.00');
     await choose(dialog);
-    expect(within(dialog).getByLabelText('Price')).toHaveValue('95000.00');
+    expect(within(dialog).getByLabelText('Price for line 1')).toHaveValue('95000.00');
   });
 
   it('keeps a price the biller already typed', async () => {
     const dialog = await open('95000.00');
-    await userEvent.type(within(dialog).getByLabelText('Price'), '90000');
+    await userEvent.type(within(dialog).getByLabelText('Price for line 1'), '90000');
     await choose(dialog);
-    expect(within(dialog).getByLabelText('Price')).toHaveValue('90000');
+    expect(within(dialog).getByLabelText('Price for line 1')).toHaveValue('90000');
   });
 
   it('leaves the price empty for an item with no selling price', async () => {
     const dialog = await open(null);
     await choose(dialog);
-    expect(within(dialog).getByLabelText('Price')).toHaveValue('');
+    expect(within(dialog).getByLabelText('Price for line 1')).toHaveValue('');
   });
 });

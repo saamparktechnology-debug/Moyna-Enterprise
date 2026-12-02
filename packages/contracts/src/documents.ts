@@ -10,6 +10,7 @@ export const DOCUMENT_TYPES = [
   'PURCHASE_RETURN',
   'EXCHANGE',
   'REFUND',
+  'TRADE_IN',
 ] as const;
 export type DocumentTypeName = (typeof DOCUMENT_TYPES)[number];
 
@@ -25,6 +26,7 @@ export const DOCUMENT_PREFIXES: Readonly<Record<DocumentTypeName, string>> = {
   PURCHASE_RETURN: 'PRT',
   EXCHANGE: 'EXC',
   REFUND: 'RFD',
+  TRADE_IN: 'TIN',
 };
 
 export const GST_LENGTH_LIMITED: readonly DocumentTypeName[] = ['INVOICE_GST', 'CREDIT_NOTE'];

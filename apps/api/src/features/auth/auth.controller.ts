@@ -13,12 +13,20 @@ import {
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
+  LoginResponseSchema,
   OkResponseSchema,
+  OtpChallengeResponseSchema,
   ResetPasswordResponseSchema,
   SessionResponseSchema,
   toOpenApiSchema,
 } from '@erp/contracts';
-import type { OkResponse, ResetPasswordResponse, SessionResponse } from '@erp/contracts';
+import type {
+  LoginResponse,
+  OkResponse,
+  OtpChallengeResponse,
+  ResetPasswordResponse,
+  SessionResponse,
+} from '@erp/contracts';
 import type { Request, Response } from 'express';
 import { APP_CONFIG } from '../../common/config/config.module.js';
 import type { Env } from '../../common/config/env.js';
@@ -47,14 +55,38 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  @ApiOkResponse({ schema: toOpenApiSchema(SessionResponseSchema) })
+  @ApiOkResponse({ schema: toOpenApiSchema(LoginResponseSchema) })
   async login(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
     @Body() body: unknown,
+  ): Promise<LoginResponse> {
+    const outcome = await this.auth.login(requestInfoFrom(request), body);
+    return outcome.kind === 'session' ? this.start(response, outcome.issued) : outcome.challenge;
+  }
+
+  /** Super Admin only in practice: the code that was sent to the phone after the password was accepted. */
+  @Public()
+  @Post('login/otp/verify')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ schema: toOpenApiSchema(SessionResponseSchema) })
+  async verifyLoginOtp(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+    @Body() body: unknown,
   ): Promise<SessionResponse> {
-    const issued = await this.auth.login(requestInfoFrom(request), body);
+    const issued = await this.auth.verifyLoginOtp(requestInfoFrom(request), body);
     return this.start(response, issued);
+  }
+
+  @Public()
+  @Post('login/otp/resend')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ schema: toOpenApiSchema(OtpChallengeResponseSchema) })
+  resendLoginOtp(@Req() request: Request, @Body() body: unknown): Promise<OtpChallengeResponse> {
+    return this.auth.resendLoginOtp(requestInfoFrom(request), body);
   }
 
   @Public()

@@ -178,7 +178,7 @@ describe('scopeArgs writes', () => {
 });
 
 describe('MODEL_SCOPES', () => {
-  it('covers 53 scoped models', () => {
-    expect(Object.keys(MODEL_SCOPES)).toHaveLength(53);
+  it('covers 55 scoped models', () => {
+    expect(Object.keys(MODEL_SCOPES)).toHaveLength(55);
   });
 });

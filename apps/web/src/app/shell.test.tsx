@@ -258,7 +258,16 @@ describe('mobile navigation drawer', () => {
       within(within(drawer).getByRole('navigation', { name: 'Main navigation' }))
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Dashboard', 'Inventory', 'Sales', 'Exchanges', 'Customers', 'Reports', 'Settings']);
+    ).toEqual([
+      'Dashboard',
+      'Inventory',
+      'Sales',
+      'Exchanges',
+      'Trade-ins',
+      'Customers',
+      'Reports',
+      'Settings',
+    ]);
 
     await user().click(within(drawer).getByRole('link', { name: 'Inventory' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

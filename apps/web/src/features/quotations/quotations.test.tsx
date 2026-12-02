@@ -207,7 +207,10 @@ describe('writing a quotation', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));
     expect(await within(dialog).findByText('Choose the customer')).toBeInTheDocument();
-    expect(within(dialog).getByLabelText('Item')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByLabelText('Item for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     expect(sent(calls, 'POST /api/quotations')).toHaveLength(0);
   });
 
@@ -246,12 +249,12 @@ describe('writing a quotation', () => {
       within(dialog).getByLabelText('What is to be built'),
       'Red body, 60V motor',
     );
-    await userEvent.type(within(dialog).getByLabelText('Item'), 'TOTO');
+    await userEvent.type(within(dialog).getByLabelText('Item for line 1'), 'TOTO');
     await userEvent.selectOptions(
-      await within(dialog).findByLabelText('Matching items for Item'),
+      await within(dialog).findByLabelText('Matching items for Item for line 1'),
       ITEM_ID,
     );
-    await userEvent.type(within(dialog).getByLabelText('Price'), '95000.00');
+    await userEvent.type(within(dialog).getByLabelText('Price for line 1'), '95000.00');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('Quotation written')).toBeInTheDocument();
     expect(sent(calls, 'POST /api/quotations')[0]?.body).toMatchObject({
@@ -292,12 +295,12 @@ describe('writing a quotation', () => {
       await within(dialog).findByLabelText('Matching customers'),
       CUSTOMER_ID,
     );
-    await userEvent.type(within(dialog).getByLabelText('Item'), 'TOTO');
+    await userEvent.type(within(dialog).getByLabelText('Item for line 1'), 'TOTO');
     await userEvent.selectOptions(
-      await within(dialog).findByLabelText('Matching items for Item'),
+      await within(dialog).findByLabelText('Matching items for Item for line 1'),
       ITEM_ID,
     );
-    await userEvent.type(within(dialog).getByLabelText('Price'), '100.00');
+    await userEvent.type(within(dialog).getByLabelText('Price for line 1'), '100.00');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));
     expect(await within(dialog).findByText('The quotation has problems')).toBeInTheDocument();
     expect(within(dialog).getAllByText('TOTO-X1 has no GST rate').length).toBeGreaterThan(0);

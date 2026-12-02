@@ -70,7 +70,12 @@ describe('storage settings', () => {
       loadEnv({ ...production, KYC_STORAGE_PATH: '/var/lib/my-erp/kyc', STORAGE_DRIVER: 'memory' }),
     ).toThrowError(/STORAGE_DRIVER/);
     expect(
-      loadEnv({ ...production, KYC_STORAGE_PATH: '/var/lib/my-erp/kyc' }).KYC_STORAGE_PATH,
+      loadEnv({
+        ...production,
+        KYC_STORAGE_PATH: '/var/lib/my-erp/kyc',
+        STARTMESSAGING_API_KEY: 'sm_live_test',
+        SUPER_ADMIN_OTP_PHONE: '9876543210',
+      }).KYC_STORAGE_PATH,
     ).toBe('/var/lib/my-erp/kyc');
   });
 });

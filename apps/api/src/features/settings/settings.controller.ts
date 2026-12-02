@@ -19,6 +19,7 @@ import {
   GstRateAdminListResponseSchema,
   GstRateAdminSchema,
   SettingListResponseSchema,
+  BrandingSchema,
   SettingSchema,
   toOpenApiSchema,
 } from '@erp/contracts';
@@ -26,10 +27,11 @@ import type {
   DocumentSeries,
   DocumentSeriesListResponse,
   GstRateAdmin,
+  Branding,
   Setting,
 } from '@erp/contracts';
 import type { AuthContext } from '../auth/auth.types.js';
-import { CurrentAuth, RequirePermission } from '../auth/decorators.js';
+import { Authenticated, CurrentAuth, RequirePermission } from '../auth/decorators.js';
 import { GstRatesService } from './gst-rates.service.js';
 import { SeriesService } from './series.service.js';
 import { SettingsService } from './settings.service.js';
@@ -89,6 +91,21 @@ export class GstRatesController {
     @Body() body: unknown,
   ): Promise<GstRateAdmin> {
     return this.rates.update(auth, id, body);
+  }
+}
+
+@ApiTags('settings')
+@ApiCookieAuth()
+@Controller('branding')
+export class BrandingController {
+  constructor(@Inject(SettingsService) private readonly settings: SettingsService) {}
+
+  /** Any signed-in user: the name and logo are shown to everyone in the sidebar. */
+  @Authenticated()
+  @Get()
+  @ApiOkResponse({ schema: toOpenApiSchema(BrandingSchema) })
+  get(): Promise<Branding> {
+    return this.settings.branding();
   }
 }
 

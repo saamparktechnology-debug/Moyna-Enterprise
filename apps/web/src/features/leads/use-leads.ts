@@ -57,8 +57,13 @@ export const useFollowups = (params: FollowupListParams) =>
 export const useFollowupCounts = (mine: boolean) =>
   useQuery({ queryKey: [KEY, 'counts', mine], queryFn: () => getFollowupCounts(mine) });
 
-export const useAssignees = (enabled = true) =>
-  useQuery({ queryKey: [KEY, 'assignees'], queryFn: listAssignees, enabled, staleTime: 60_000 });
+export const useAssignees = (enabled = true, branchId?: string) =>
+  useQuery({
+    queryKey: [KEY, 'assignees', branchId ?? ''],
+    queryFn: () => listAssignees(branchId || undefined),
+    enabled,
+    staleTime: 60_000,
+  });
 
 export const useLeadSources = () =>
   useQuery({

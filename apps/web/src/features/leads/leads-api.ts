@@ -106,8 +106,11 @@ export const listFollowups = (params: FollowupListParams): Promise<FollowupListR
 export const getFollowupCounts = (mine: boolean): Promise<FollowupCounts> =>
   api.get(`/followups/counts?${query({ mine })}`, FollowupCountsSchema);
 
-export const listAssignees = (): Promise<LeadAssignee[]> =>
-  api.get('/leads/assignees', LeadAssigneeListResponseSchema);
+/** The people a lead in `branchId` can be given to. Without a branch the server uses the one the user is working in. */
+export function listAssignees(branchId?: string): Promise<LeadAssignee[]> {
+  const params = query({ branchId });
+  return api.get(`/leads/assignees${params ? `?${params}` : ''}`, LeadAssigneeListResponseSchema);
+}
 
 export const listLeadSources = (): Promise<LeadSourceOption[]> =>
   api.get('/reference/lead-sources', LeadSourceListResponseSchema);

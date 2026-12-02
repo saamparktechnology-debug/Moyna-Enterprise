@@ -1,6 +1,19 @@
 //apps\web\src\features\auth\auth-api.ts
-import { OkResponseSchema, SessionResponseSchema } from '@erp/contracts';
-import type { ChangePasswordRequest, LoginRequest, SessionResponse } from '@erp/contracts';
+import {
+  LoginResponseSchema,
+  OkResponseSchema,
+  OtpChallengeResponseSchema,
+  SessionResponseSchema,
+} from '@erp/contracts';
+import type {
+  ChangePasswordRequest,
+  LoginRequest,
+  LoginResponse,
+  OtpChallengeResponse,
+  ResendLoginOtpRequest,
+  SessionResponse,
+  VerifyLoginOtpRequest,
+} from '@erp/contracts';
 import { api } from '@/lib/api';
 import { restoreActiveBranch } from '@/features/branches/active-branch';
 import { ApiError } from '@/lib/api-client';
@@ -20,11 +33,28 @@ export async function fetchSession(): Promise<SessionResponse | null> {
   }
 }
 
-export async function login(values: LoginRequest): Promise<SessionResponse> {
-  const session = await api.post('/auth/login', values, SessionResponseSchema);
+/** A Super Admin gets a code challenge back instead of a session: see {@link verifyLoginOtp}. */
+export function isOtpChallenge(response: LoginResponse): response is OtpChallengeResponse {
+  return 'otpRequired' in response;
+}
+
+export async function login(values: LoginRequest): Promise<LoginResponse> {
+  const response = await api.post('/auth/login', values, LoginResponseSchema);
+  if (isOtpChallenge(response)) return response;
+  api.setCsrfToken(response.csrfToken);
+  restoreActiveBranch(response.user);
+  return response;
+}
+
+export async function verifyLoginOtp(values: VerifyLoginOtpRequest): Promise<SessionResponse> {
+  const session = await api.post('/auth/login/otp/verify', values, SessionResponseSchema);
   api.setCsrfToken(session.csrfToken);
   restoreActiveBranch(session.user);
   return session;
+}
+
+export function resendLoginOtp(values: ResendLoginOtpRequest): Promise<OtpChallengeResponse> {
+  return api.post('/auth/login/otp/resend', values, OtpChallengeResponseSchema);
 }
 
 export async function logout(): Promise<void> {

@@ -1,5 +1,6 @@
 //apps/web/src/features/settings/settings-api.ts
 import {
+  BrandingSchema,
   AuditFacetsSchema,
   AuditLogResponseSchema,
   DocumentSeriesListResponseSchema,
@@ -11,6 +12,7 @@ import {
   UserActivitySchema,
 } from '@erp/contracts';
 import type {
+  Branding,
   AuditFacets,
   AuditLogResponse,
   DocumentSeries,
@@ -27,6 +29,8 @@ const AuditUserListSchema = z.object({
 });
 export const listAuditUsers = (): Promise<z.infer<typeof AuditUserListSchema>> =>
   api.get('/users?pageSize=100&status=all', AuditUserListSchema);
+
+export const getBranding = (): Promise<Branding> => api.get('/branding', BrandingSchema);
 
 export const listSettings = (): Promise<Setting[]> =>
   api.get('/settings', SettingListResponseSchema);

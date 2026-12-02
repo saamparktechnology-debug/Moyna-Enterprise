@@ -46,7 +46,16 @@ describe('app shell for a signed-in user', () => {
       within(nav())
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Dashboard', 'Inventory', 'Sales', 'Exchanges', 'Customers', 'Reports', 'Settings']);
+    ).toEqual([
+      'Dashboard',
+      'Inventory',
+      'Sales',
+      'Exchanges',
+      'Trade-ins',
+      'Customers',
+      'Reports',
+      'Settings',
+    ]);
   });
 
   it('marks the current page link as active', async () => {

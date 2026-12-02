@@ -92,4 +92,59 @@ describe('loadEnv', () => {
         ConfigValidationError,
       );
   });
+
+  describe('Super Admin sign-in code', () => {
+    const production = {
+      ...validSource,
+      NODE_ENV: 'production',
+      KYC_STORAGE_PATH: '/var/lib/my-erp/kyc',
+    };
+
+    it('is optional outside production, so development needs no SMS account', () => {
+      const env = loadEnv(validSource);
+      expect(env.STARTMESSAGING_API_KEY).toBeUndefined();
+      expect(env.STARTMESSAGING_API_URL).toBe('https://api.startmessaging.com');
+      expect(env.STARTMESSAGING_APP_NAME).toBe('Moyna Enterprise');
+      expect(env.OTP_COUNTRY_CODE).toBe('91');
+    });
+
+    it('needs the SMS key and the phone number in production', () => {
+      expect(() => loadEnv(production)).toThrowError(
+        /STARTMESSAGING_API_KEY.*required in production/s,
+      );
+      expect(() => loadEnv({ ...production, STARTMESSAGING_API_KEY: 'k' })).toThrowError(
+        /SUPER_ADMIN_OTP_PHONE/,
+      );
+      expect(
+        loadEnv({
+          ...production,
+          STARTMESSAGING_API_KEY: 'k',
+          SUPER_ADMIN_OTP_PHONE: '+919876543210',
+        }).SUPER_ADMIN_OTP_PHONE,
+      ).toBe('+919876543210');
+    });
+
+    it('refuses a fixed code in production and accepts one elsewhere', () => {
+      expect(() =>
+        loadEnv({
+          ...production,
+          STARTMESSAGING_API_KEY: 'k',
+          SUPER_ADMIN_OTP_PHONE: '9876543210',
+          OTP_FIXED_CODE: '123456',
+        }),
+      ).toThrowError(/OTP_FIXED_CODE/);
+      expect(loadEnv({ ...validSource, OTP_FIXED_CODE: '123456' }).OTP_FIXED_CODE).toBe('123456');
+    });
+
+    it('checks the shape of the phone number and the fixed code', () => {
+      for (const bad of ['98765', 'abcdefghij', '+91 98765 43210'])
+        expect(() => loadEnv({ ...validSource, SUPER_ADMIN_OTP_PHONE: bad }), bad).toThrow(
+          ConfigValidationError,
+        );
+      for (const bad of ['12345', '1234567', 'abcdef'])
+        expect(() => loadEnv({ ...validSource, OTP_FIXED_CODE: bad }), bad).toThrow(
+          ConfigValidationError,
+        );
+    });
+  });
 });

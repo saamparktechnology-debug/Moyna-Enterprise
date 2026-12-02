@@ -5,6 +5,7 @@ import {
   advanceSeries,
   createRate,
   getAuditFacets,
+  getBranding,
   getUserActivity,
   listAuditUsers,
   listAudit,
@@ -17,11 +18,19 @@ import {
 } from './settings-api';
 import type { AuditParams, SeriesParams } from './settings-api';
 
+/** The company name and logo for the sidebar. Changed from Settings, so it is refreshed when a setting is saved. */
+export const useBranding = () =>
+  useQuery({ queryKey: ['branding'], queryFn: getBranding, staleTime: 5 * 60_000 });
+
 export const useSettings = () => useQuery({ queryKey: ['settings', 'all'], queryFn: listSettings });
 
 export function useSettingMutations() {
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['settings'] });
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['settings'] }),
+      queryClient.invalidateQueries({ queryKey: ['branding'] }),
+    ]);
   return {
     save: useMutation({
       mutationFn: (v: { key: string; value: string | number; rowVersion: number | null }) =>

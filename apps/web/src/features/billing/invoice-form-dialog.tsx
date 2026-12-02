@@ -478,7 +478,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
             >
               <div className="sm:col-span-2">
                 <ItemPicker
-                  label={`Item`}
+                  label={`Item for line ${index + 1}`}
                   value={line.item}
                   error={at('itemId')}
                   onChange={(item) =>
@@ -505,7 +505,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                   onChange={(id) => change(line.key, { serialUnitId: id })}
                 />
               ) : (
-                <FormField label={`Quantity`} error={at('qty')}>
+                <FormField label={`Quantity for line ${index + 1}`} error={at('qty')}>
                   {(props) => (
                     <Input
                       {...props}
@@ -516,7 +516,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                   )}
                 </FormField>
               )}
-              <FormField label={`Price`} error={at('unitPrice')}>
+              <FormField label={`Price for line ${index + 1}`} error={at('unitPrice')}>
                 {(props) => (
                   <Input
                     {...props}
@@ -527,7 +527,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                 )}
               </FormField>
               <FormField
-                label={`Discount`}
+                label={`Discount for line ${index + 1}`}
                 error={at('discountAmount')}
                 hint={
                   overStaffLimit(line)

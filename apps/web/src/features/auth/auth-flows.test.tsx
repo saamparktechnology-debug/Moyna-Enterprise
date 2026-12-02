@@ -253,3 +253,133 @@ describe('session expiry and sign-out', () => {
     expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
   });
 });
+
+describe('signing in as a Super Admin', () => {
+  const CHALLENGE = {
+    otpRequired: true,
+    challengeId: '4d1f6a8e-5a56-4a1c-9b1e-0f1d2c3b4a59',
+    phoneHint: '+91 ******3210',
+    expiresInSeconds: 300,
+    resendAfterSeconds: 0,
+  };
+  const otpRoutes = (extra: Record<string, RouteHandler> = {}) => ({
+    ...loginRoute(() => jsonResponse(CHALLENGE)),
+    ...extra,
+  });
+  const enterCode = async (code: string) => {
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Sign-in code'), code);
+    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+  };
+
+  it('asks for the code that was sent after the password, and does not sign in yet', async () => {
+    routeFetch(otpRoutes());
+    renderApp('/login');
+
+    await fillAndSubmit('superadmin', 'a long passphrase here');
+
+    expect(await screen.findByRole('heading', { name: 'Check your phone' })).toBeInTheDocument();
+    expect(screen.getByText(/\+91 \*{6}3210/)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
+  });
+
+  it('signs in with the right code and goes to the page that was asked for', async () => {
+    const { calls } = routeFetch(
+      otpRoutes({
+        'POST /api/auth/login/otp/verify': () =>
+          jsonResponse(makeSession({ fullName: 'Super Admin', isSuperAdmin: true })),
+      }),
+    );
+    renderApp('/inventory');
+    await fillAndSubmit('superadmin', 'a long passphrase here');
+    await enterCode('123456');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inventory' })).toBeInTheDocument();
+    expect(calls.find((call) => call.key === 'POST /api/auth/login/otp/verify')?.body).toEqual({
+      challengeId: CHALLENGE.challengeId,
+      otp: '123456',
+    });
+  });
+
+  it('keeps the person on the code screen and shows the reason when the code is wrong', async () => {
+    routeFetch(
+      otpRoutes({
+        'POST /api/auth/login/otp/verify': () =>
+          jsonResponse(
+            {
+              ...unauthenticatedBody,
+              message: 'That code is not correct. 4 tries left.',
+            },
+            401,
+          ),
+      }),
+    );
+    renderApp('/login');
+    await fillAndSubmit('superadmin', 'a long passphrase here');
+    await enterCode('000000');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('4 tries left');
+    expect(screen.getByRole('heading', { name: 'Check your phone' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Sign-in code')).toHaveValue('');
+  });
+
+  it('checks the code has six digits before asking the server', async () => {
+    const { calls } = routeFetch(otpRoutes());
+    renderApp('/login');
+    await fillAndSubmit('superadmin', 'a long passphrase here');
+    await enterCode('12');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the 6-digit code');
+    expect(calls.some((call) => call.key === 'POST /api/auth/login/otp/verify')).toBe(false);
+  });
+
+  it('only lets digits be typed into the code box', async () => {
+    routeFetch(otpRoutes());
+    renderApp('/login');
+    await fillAndSubmit('superadmin', 'a long passphrase here');
+    await userEvent.type(await screen.findByLabelText('Sign-in code'), '1a2b3c4d5e6f7');
+    expect(screen.getByLabelText('Sign-in code')).toHaveValue('123456');
+  });
+
+  it('can ask for a new code, and can go back to the password step', async () => {
+    const { calls } = routeFetch(
+      otpRoutes({
+        'POST /api/auth/login/otp/resend': () =>
+          jsonResponse({ ...CHALLENGE, resendAfterSeconds: 30 }),
+      }),
+    );
+    renderApp('/login');
+    await fillAndSubmit('superadmin', 'a long passphrase here');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByText('A new code was sent.')).toBeInTheDocument();
+    expect(calls.find((call) => call.key === 'POST /api/auth/login/otp/resend')?.body).toEqual({
+      challengeId: CHALLENGE.challengeId,
+    });
+    expect(screen.getByRole('button', { name: /Send a new code in \d+s/ })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }));
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+  });
+
+  it('shows why a new code cannot be sent yet', async () => {
+    routeFetch(
+      otpRoutes({
+        'POST /api/auth/login/otp/resend': () =>
+          jsonResponse(
+            {
+              code: 'RATE_LIMITED',
+              message: 'Wait 20 seconds before asking for another code.',
+              details: [],
+              requestId: 'r',
+            },
+            429,
+          ),
+      }),
+    );
+    renderApp('/login');
+    await fillAndSubmit('superadmin', 'a long passphrase here');
+    await userEvent.click(await screen.findByRole('button', { name: 'Send a new code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wait 20 seconds');
+  });
+});

@@ -157,12 +157,15 @@ export function TransferFormDialog({ onClose, onSaved }: TransferFormDialogProps
               <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
               <div className="flex justify-between gap-x-5">
                 <ItemPicker
-                  label={`Item`}
+                  label={`Item for line ${index + 1}`}
                   value={line.item}
                   onChange={(item) => change(line.key, { item })}
                   error={errors[`line${index}.itemId`]}
                 />
-                <FormField label={`Quantity`} error={errors[`line${index}.qty`]}>
+                <FormField
+                  label={`Quantity for line ${index + 1}`}
+                  error={errors[`line${index}.qty`]}
+                >
                   {(props) => (
                     <Input
                       {...props}
@@ -179,7 +182,7 @@ export function TransferFormDialog({ onClose, onSaved }: TransferFormDialogProps
                     variant="ghost"
                     size="sm"
                     className="m-7"
-                    aria-label={`Remove ${index + 1}`}
+                    aria-label={`Remove line ${index + 1}`}
                     onClick={() =>
                       setLines((previous) => previous.filter((entry) => entry.key !== line.key))
                     }

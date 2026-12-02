@@ -100,6 +100,52 @@ describe('settings and admin', () => {
       expect(response.status).toBe(409);
     });
 
+    describe('the company name and logo for the sidebar', () => {
+      const PNG =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+
+      it('is readable by every signed-in user, and by nobody who is not signed in', async () => {
+        await superAdmin.put('/settings/company.name').send({ value: 'Sharma Motors' });
+        const saved = await superAdmin.put('/settings/company.logo').send({ value: PNG });
+        expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+        for (const client of [superAdmin, adminA, staffA]) {
+          const response = await client.get('/branding');
+          expect(response.status).toBe(200);
+          expect(response.body).toEqual({ companyName: 'Sharma Motors', logoDataUrl: PNG });
+        }
+        expect((await request(app.getHttpServer()).get('/branding')).status).toBe(401);
+      });
+
+      it('lets only someone who may manage settings change the logo', async () => {
+        expect((await staffA.put('/settings/company.logo').send({ value: PNG })).status).toBe(403);
+      });
+
+      it.each([
+        ['an image of another kind', 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='],
+        ['a web address', 'https://example.com/logo.png'],
+        ['text that is not an image', 'data:image/png;base64,@@@'],
+        ['an image that is too large', `data:image/png;base64,${'A'.repeat(100_000)}`],
+      ])('refuses %s', async (_name, value) => {
+        const refused = await superAdmin.put('/settings/company.logo').send({ value });
+        expect(refused.status).toBe(400);
+      });
+
+      it('keeps the image out of the audit trail', async () => {
+        await superAdmin.put('/settings/company.logo').send({ value: PNG });
+        const last = (await auditRows('SETTING_CHANGED')).at(-1)!;
+        expect(last.newValue).toEqual({ key: 'company.logo', value: '[logo image]' });
+      });
+
+      it('goes back to the default sidebar when the logo is removed', async () => {
+        await superAdmin.put('/settings/company.logo').send({ value: PNG });
+        const current = await setting('company.logo');
+        await superAdmin
+          .post('/settings/company.logo/reset')
+          .send({ rowVersion: current.rowVersion });
+        expect((await superAdmin.get('/branding')).body.logoDataUrl).toBeNull();
+      });
+    });
+
     it('records who changed what, from and to', async () => {
       await superAdmin.put('/settings/company.phone').send({ value: '022 2345 6789' });
       await superAdmin

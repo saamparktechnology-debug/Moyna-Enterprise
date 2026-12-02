@@ -10,6 +10,7 @@ import type {
 } from '@erp/contracts';
 import { jsonResponse, makeSession, routeFetch, signedIn } from '@/test/fetch-mock';
 import { renderApp } from '@/test/render-app';
+import { logoFromFile } from './company-section';
 
 const ID = (n: number): string => `00000000-0000-4000-8000-00000000000${n}`;
 const BRANCH = '11111111-1111-4111-8111-111111111111';
@@ -95,6 +96,73 @@ const base = (permissions = SUPER) => ({
     jsonResponse({ actions: ['REFUND_PAID'], entityTypes: ['CustomerRefund'] }),
   'GET /api/users?*': () =>
     jsonResponse({ items: [], page: 1, pageSize: 100, total: 0, totalPages: 0 }),
+});
+
+const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
+const logoSetting = (over: Partial<Setting> = {}): Setting =>
+  setting({
+    key: 'company.logo',
+    label: 'Company logo',
+    description: 'Shown in the sidebar.',
+    ...over,
+  });
+
+describe('company name and logo in the sidebar', () => {
+  it('shows the default name and mark until Settings has them', async () => {
+    routeFetch({
+      ...base(),
+      'GET /api/branding': () => jsonResponse({ companyName: null, logoDataUrl: null }),
+    });
+    renderApp('/');
+    const menu = await screen.findByRole('navigation', { name: 'Main navigation' });
+    expect(menu).toBeInTheDocument();
+    expect(screen.getByText('ERP')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /logo/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the company name and logo from Settings in place of the default', async () => {
+    routeFetch({
+      ...base(),
+      'GET /api/branding': () => jsonResponse({ companyName: 'Sharma Motors', logoDataUrl: LOGO }),
+    });
+    renderApp('/');
+    expect(await screen.findByText('Sharma Motors')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Sharma Motors logo' })).toHaveAttribute('src', LOGO);
+    expect(screen.queryByText('ERP')).not.toBeInTheDocument();
+  });
+
+  it('offers to upload a logo, and to remove the one in use', async () => {
+    const user = userEvent.setup();
+    let saved = false;
+    const calls = routeFetch({
+      ...base(),
+      'GET /api/settings': () =>
+        jsonResponse([
+          ...SETTINGS,
+          saved ? logoSetting({ value: LOGO, source: 'SETTING', rowVersion: 1 }) : logoSetting(),
+        ]),
+      'POST /api/settings/company.logo/reset': () => {
+        saved = false;
+        return jsonResponse(logoSetting());
+      },
+    });
+    saved = true;
+    renderApp('/settings');
+    expect(await screen.findByRole('img', { name: 'Current company logo' })).toHaveAttribute(
+      'src',
+      LOGO,
+    );
+    expect(screen.getByRole('button', { name: 'Change logo' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove logo' }));
+    expect(await screen.findByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
+    expect(calls.calls.some((c) => c.key === 'POST /api/settings/company.logo/reset')).toBe(true);
+  });
+
+  it('refuses a file that is not a picture', async () => {
+    await expect(
+      logoFromFile(new File(['x'], 'a.pdf', { type: 'application/pdf' })),
+    ).rejects.toThrow('Choose a PNG, JPEG or WebP image');
+  });
 });
 
 describe('settings page', () => {

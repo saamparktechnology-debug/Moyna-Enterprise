@@ -205,6 +205,7 @@ enum DocumentType {
   PURCHASE_RETURN
   EXCHANGE
   REFUND
+  TRADE_IN
 }
 
 model User {
@@ -226,12 +227,14 @@ model User {
   rowVersion Int @default(1) @map("row_version")
   appSettingsUpdated AppSetting[] @relation("AppSetting_updatedByUser")
   sessions Session[] @relation("Session_user")
+  loginOtpChallenges LoginOtpChallenge[] @relation("LoginOtpChallenge_user")
   userRoles UserRole[] @relation("UserRole_user")
   userBranches UserBranch[] @relation("UserBranch_user")
   goodsReceipts GoodsReceipt[] @relation("GoodsReceipt_receivedByUser")
   transferEvents TransferEvent[] @relation("TransferEvent_user")
   leads Lead[] @relation("Lead_assignedToUser")
   decidedExchanges Exchange[] @relation("Exchange_decider")
+  decidedOutsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_decider")
   decidedLeave LeaveRequest[] @relation("LeaveRequest_decider")
   correctedAttendance Attendance[] @relation("Attendance_corrector")
   editedPunches AttendancePunch[] @relation("AttendancePunch_editor")
@@ -298,6 +301,8 @@ model Branch {
   invoices Invoice[] @relation("Invoice_branch")
   invoiceLines InvoiceLine[] @relation("InvoiceLine_branch")
   exchanges Exchange[] @relation("Exchange_branch")
+  outsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_branch")
+  outsideTradeInParts OutsideTradeInPart[] @relation("OutsideTradeInPart_branch")
   creditNotes CreditNote[] @relation("CreditNote_branch")
   creditNoteLines CreditNoteLine[] @relation("CreditNoteLine_branch")
   paymentAllocations PaymentAllocation[] @relation("PaymentAllocation_branch")
@@ -337,6 +342,23 @@ model Session {
   @@index([expiresAt])
   @@index([userId])
   @@map("sessions")
+}
+
+model LoginOtpChallenge {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  codeHash String @map("code_hash")
+  expiresAt DateTime @map("expires_at")
+  attempts Int @default(0) @map("attempts")
+  resendCount Int @default(0) @map("resend_count")
+  lastSentAt DateTime @default(now()) @map("last_sent_at")
+  consumedAt DateTime? @map("consumed_at")
+  ipAddress String? @map("ip_address")
+  createdAt DateTime @default(now()) @map("created_at")
+  user User @relation("LoginOtpChallenge_user", fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("login_otp_challenges")
 }
 
 model Role {
@@ -445,6 +467,8 @@ model Item {
   itemBarcodes ItemBarcode[] @relation("ItemBarcode_item")
   serialUnits SerialUnit[] @relation("SerialUnit_item")
   assembliesMade Assembly[] @relation("Assembly_finishedItem")
+  outsideTradeInVehicles OutsideTradeIn[] @relation("OutsideTradeIn_vehicleItem")
+  outsideTradeInParts OutsideTradeInPart[] @relation("OutsideTradeInPart_item")
   assemblyParts AssemblyPart[] @relation("AssemblyPart_item")
   stockLedgers StockLedger[] @relation("StockLedger_item")
   stockBalances StockBalance[] @relation("StockBalance_item")
@@ -503,6 +527,7 @@ model SerialUnit {
   assemblyUnits AssemblyUnit[] @relation("AssemblyUnit_serialUnit")
   exchanges Exchange[] @relation("Exchange_oldSerialUnit")
   exchangesNewSerialUnit Exchange[] @relation("Exchange_newSerialUnit")
+  outsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_serialUnit")
   creditNoteLines CreditNoteLine[] @relation("CreditNoteLine_serialUnit")
   quotationLines QuotationLine[] @relation("QuotationLine_serialUnit")
   @@index([itemId, branchId, state])
@@ -1233,6 +1258,7 @@ model Invoice {
   invoiceLines InvoiceLine[] @relation("InvoiceLine_invoice")
   exchanges Exchange[] @relation("Exchange_invoice")
   originalExchanges Exchange[] @relation("Exchange_originalInvoice")
+  outsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_invoice")
   creditNotes CreditNote[] @relation("CreditNote_invoice")
   paymentAllocations PaymentAllocation[] @relation("PaymentAllocation_invoice")
   duePromises DuePromise[] @relation("DuePromise_invoice")
@@ -1441,6 +1467,7 @@ model Payment {
   reversal PaymentReversal? @relation("PaymentReversal_payment")
   quotation Quotation? @relation("Payment_quotation", fields: [quotationId], references: [id])
   tradeInExchanges Exchange[] @relation("Exchange_tradeInPayment")
+  outsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_tradeInPayment")
   @@unique([branchId, receiptNo])
   @@unique([branchId, idempotencyKey])
   @@index([branchId, createdAt])
@@ -1730,6 +1757,69 @@ model InvoiceGuarantor {
   @@unique([kycObjectKey])
   @@index([branchId])
   @@map("invoice_guarantors")
+}
+
+model OutsideTradeIn {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  tradeInNo String @map("trade_in_no")
+  status ApprovalStatus @default(PENDING) @map("status")
+  invoiceId String @map("invoice_id") @db.Uuid
+  vehicleDescription String @map("vehicle_description")
+  sourceName String @map("source_name")
+  sourceInvoiceNo String? @map("source_invoice_no")
+  serialNo String @map("serial_no")
+  chassisNo String? @map("chassis_no")
+  vehicleItemId String? @map("vehicle_item_id") @db.Uuid
+  valuationAmount Decimal @map("valuation_amount") @db.Decimal(14, 2)
+  disposition String @map("disposition")
+  reason String @map("reason")
+  decidedBy String? @map("decided_by") @db.Uuid
+  decidedAt DateTime? @map("decided_at")
+  decisionNote String? @map("decision_note")
+  tradeInPaymentId String? @map("trade_in_payment_id") @db.Uuid
+  serialUnitId String? @map("serial_unit_id") @db.Uuid
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("OutsideTradeIn_branch", fields: [branchId], references: [id])
+  invoice Invoice @relation("OutsideTradeIn_invoice", fields: [invoiceId], references: [id])
+  vehicleItem Item? @relation("OutsideTradeIn_vehicleItem", fields: [vehicleItemId], references: [id])
+  decider User? @relation("OutsideTradeIn_decider", fields: [decidedBy], references: [id])
+  tradeInPayment Payment? @relation("OutsideTradeIn_tradeInPayment", fields: [tradeInPaymentId], references: [id])
+  serialUnit SerialUnit? @relation("OutsideTradeIn_serialUnit", fields: [serialUnitId], references: [id])
+  parts OutsideTradeInPart[] @relation("OutsideTradeInPart_tradeIn")
+  @@unique([branchId, tradeInNo])
+  @@index([branchId, createdAt])
+  @@index([branchId, status])
+  @@index([invoiceId])
+  @@index([vehicleItemId])
+  @@index([decidedBy])
+  @@index([tradeInPaymentId])
+  @@index([serialUnitId])
+  @@map("outside_trade_ins")
+}
+
+model OutsideTradeInPart {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  tradeInId String @map("trade_in_id") @db.Uuid
+  itemId String @map("item_id") @db.Uuid
+  qty Int @map("qty")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("OutsideTradeInPart_branch", fields: [branchId], references: [id])
+  tradeIn OutsideTradeIn @relation("OutsideTradeInPart_tradeIn", fields: [tradeInId], references: [id])
+  item Item @relation("OutsideTradeInPart_item", fields: [itemId], references: [id])
+  @@unique([tradeInId, itemId])
+  @@index([branchId])
+  @@index([itemId])
+  @@map("outside_trade_in_parts")
 }
 
 model MessageOptOut {

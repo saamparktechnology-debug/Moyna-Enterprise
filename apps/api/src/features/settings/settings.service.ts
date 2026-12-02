@@ -1,13 +1,14 @@
 //apps/api/src/features/settings/settings.service.ts
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  COMPANY_LOGO_KEY,
   DEFAULT_ADJUSTMENT_ADMIN_LIMIT,
   ResetSettingRequestSchema,
   SETTING_BY_KEY,
   SETTING_DEFINITIONS,
   UpdateSettingRequestSchema,
 } from '@erp/contracts';
-import type { Setting, SettingDefinition } from '@erp/contracts';
+import type { Branding, Setting, SettingDefinition } from '@erp/contracts';
 import { AuditService } from '../../common/audit/audit.service.js';
 import { APP_CONFIG } from '../../common/config/config.module.js';
 import type { Env } from '../../common/config/env.js';
@@ -47,6 +48,25 @@ export class SettingsService {
     return definition;
   }
 
+  /** The logo image would swamp the audit trail, so it is recorded as a note instead. */
+  private forAudit(key: string, value: Value | null): Value | null {
+    return key === COMPANY_LOGO_KEY && value !== null ? '[logo image]' : value;
+  }
+
+  /** The company name and logo for the sidebar. Readable by anyone signed in. */
+  async branding(): Promise<Branding> {
+    return this.transactions.run(async (tx) => {
+      const rows = await tx.appSetting.findMany({
+        where: { key: { in: ['company.name', COMPANY_LOGO_KEY] } },
+      });
+      const read = (key: string): string | null => {
+        const value = rows.find((row) => row.key === key)?.value;
+        return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+      };
+      return { companyName: read('company.name'), logoDataUrl: read(COMPANY_LOGO_KEY) };
+    });
+  }
+
   /** The value in force for a setting: what was saved, else the default, else null. */
   async value(tx: TxClient, key: string): Promise<Value | null> {
     const row = await tx.appSetting.findUnique({ where: { key } });
@@ -57,6 +77,12 @@ export class SettingsService {
   async exchangeLimit(tx: TxClient): Promise<string | null> {
     const value = await this.value(tx, 'approvals.exchange_admin_limit');
     return value === null ? null : String(value);
+  }
+
+  /** The most an Admin may approve for an outside trade-in: its own limit, or the exchange limit when it has none. */
+  async tradeInLimit(tx: TxClient): Promise<string | null> {
+    const value = await this.value(tx, 'approvals.tradein_admin_limit');
+    return value === null ? this.exchangeLimit(tx) : String(value);
   }
 
   async adjustmentLimit(tx: TxClient): Promise<number> {
@@ -121,8 +147,8 @@ export class SettingsService {
       await this.audit.record(tx, {
         action: 'SETTING_CHANGED',
         entityType: 'AppSetting',
-        oldValue: { key, value: before },
-        newValue: { key, value },
+        oldValue: { key, value: this.forAudit(key, before) },
+        newValue: { key, value: this.forAudit(key, value) },
       });
     });
     return this.one(key);
@@ -141,7 +167,7 @@ export class SettingsService {
       await this.audit.record(tx, {
         action: 'SETTING_RESET',
         entityType: 'AppSetting',
-        oldValue: { key, value: existing.value },
+        oldValue: { key, value: this.forAudit(key, existing.value as Value) },
         newValue: { key, value: this.defaultOf(key), by: auth.userId },
       });
     });

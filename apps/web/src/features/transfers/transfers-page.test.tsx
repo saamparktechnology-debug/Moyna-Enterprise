@@ -137,12 +137,12 @@ describe('asking another branch for stock', () => {
   };
   const fill = async (dialog: HTMLElement) => {
     await userEvent.selectOptions(within(dialog).getByLabelText('Take stock from'), FROM_ID);
-    await userEvent.type(within(dialog).getByLabelText('Item'), 'BATT');
+    await userEvent.type(within(dialog).getByLabelText('Item for line 1'), 'BATT');
     await userEvent.selectOptions(
-      await within(dialog).findByLabelText('Matching items for Item'),
+      await within(dialog).findByLabelText('Matching items for Item for line 1'),
       ITEM_ID,
     );
-    await userEvent.type(within(dialog).getByLabelText('Quantity'), '10');
+    await userEvent.type(within(dialog).getByLabelText('Quantity for line 1'), '10');
   };
 
   it('starts with the person’s own branch chosen and never offers it as the source', async () => {
@@ -164,8 +164,14 @@ describe('asking another branch for stock', () => {
         'true',
       ),
     );
-    expect(within(dialog).getByLabelText('Item ')).toHaveAttribute('aria-invalid', 'true');
-    expect(within(dialog).getByLabelText('Quantity')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByLabelText('Item for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(within(dialog).getByLabelText('Quantity for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     expect(calls.some((c) => c.key === 'POST /api/transfers')).toBe(false);
   });
 

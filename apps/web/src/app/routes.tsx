@@ -15,6 +15,7 @@ import { BrokersPage } from '@/features/brokers/brokers-page';
 import { AssemblyPage } from '@/features/assembly/assembly-page';
 import { MessagesPage } from '@/features/messages/messages-page';
 import { ExchangesPage } from '@/features/exchanges/exchanges-page';
+import { TradeInsPage } from '@/features/trade-ins/trade-ins-page';
 import { HrPage } from '@/features/hr/hr-page';
 import { LeadsPage } from '@/features/leads/leads-page';
 import { QuotationsPage } from '@/features/quotations/quotations-page';
@@ -41,6 +42,7 @@ const IMPLEMENTED_PATHS = new Set([
   '/leads',
   '/brokers',
   '/exchanges',
+  '/trade-ins',
   '/assembly',
   '/messages',
   '/hr',
@@ -146,6 +148,14 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="invoices.view">
                 <ExchangesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'trade-ins',
+            element: (
+              <RequirePermission permission="invoices.view">
+                <TradeInsPage />
               </RequirePermission>
             ),
           },

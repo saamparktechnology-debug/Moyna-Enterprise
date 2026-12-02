@@ -49,6 +49,8 @@ export default defineConfig({
         WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
         SESSION_SECRET:
           process.env['SESSION_SECRET'] ?? 'e2e-only-session-secret-0123456789-abcdefgh',
+        // The Super Admin signs in with an SMS code. The tests use a fixed one; the API refuses it in production.
+        OTP_FIXED_CODE: process.env['OTP_FIXED_CODE'] ?? '246810',
       },
       reuseExistingServer: !isCi,
     },

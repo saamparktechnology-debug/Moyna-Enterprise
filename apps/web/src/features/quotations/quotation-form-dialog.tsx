@@ -287,13 +287,13 @@ export function QuotationFormDialog({ quotation, onClose, onSaved }: Props) {
               >
                 <div className="sm:col-span-2">
                   <ItemPicker
-                    label={`Item`}
+                    label={`Item for line ${index + 1}`}
                     value={line.item}
                     error={at('itemId')}
                     onChange={(item) => change(line.key, { item })}
                   />
                 </div>
-                <FormField label={`Quantity`} error={at('qty')}>
+                <FormField label={`Quantity for line ${index + 1}`} error={at('qty')}>
                   {(props) => (
                     <Input
                       {...props}
@@ -303,7 +303,7 @@ export function QuotationFormDialog({ quotation, onClose, onSaved }: Props) {
                     />
                   )}
                 </FormField>
-                <FormField label={`Price`} error={at('unitPrice')}>
+                <FormField label={`Price for line ${index + 1}`} error={at('unitPrice')}>
                   {(props) => (
                     <Input
                       {...props}
@@ -313,7 +313,7 @@ export function QuotationFormDialog({ quotation, onClose, onSaved }: Props) {
                     />
                   )}
                 </FormField>
-                <FormField label={`Discount`} error={at('discountAmount')}>
+                <FormField label={`Discount for line ${index + 1}`} error={at('discountAmount')}>
                   {(props) => (
                     <Input
                       {...props}

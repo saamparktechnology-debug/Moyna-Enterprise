@@ -181,13 +181,13 @@ describe('creating an order', () => {
       await within(dialog).findByLabelText('Matching suppliers'),
       SUPPLIER_ID,
     );
-    await userEvent.type(within(dialog).getByLabelText('Item'), 'BATT');
+    await userEvent.type(within(dialog).getByLabelText('Item for line 1'), 'BATT');
     await userEvent.selectOptions(
-      await within(dialog).findByLabelText('Matching items for Item'),
+      await within(dialog).findByLabelText('Matching items for Item for line 1'),
       ITEM_ID,
     );
-    await userEvent.type(within(dialog).getByLabelText('Quantity'), '10');
-    await userEvent.type(within(dialog).getByLabelText('Unit cost'), '120.00');
+    await userEvent.type(within(dialog).getByLabelText('Quantity for line 1'), '10');
+    await userEvent.type(within(dialog).getByLabelText('Unit cost for line 1'), '120.00');
   };
 
   it('names what is missing and sends nothing', async () => {
@@ -199,9 +199,18 @@ describe('creating an order', () => {
         'true',
       ),
     );
-    expect(within(dialog).getByLabelText('Item')).toHaveAttribute('aria-invalid', 'true');
-    expect(within(dialog).getByLabelText('Quantity')).toHaveAttribute('aria-invalid', 'true');
-    expect(within(dialog).getByLabelText('Unit cost')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByLabelText('Item for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(within(dialog).getByLabelText('Quantity for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(within(dialog).getByLabelText('Unit cost for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     expect(calls.some((call) => call.key === 'POST /api/purchase-orders')).toBe(false);
   });
 

@@ -176,13 +176,16 @@ export function OrderFormDialog({ order, onClose, onSaved }: OrderFormDialogProp
         >
           <legend className="px-1 text-sm font-medium">Line {index + 1}</legend>
           <ItemPicker
-            label={`Item`}
+            label={`Item for line ${index + 1}`}
             value={line.item}
             onChange={(item) => change(line.key, { item })}
             error={errors[`line${index}.itemId`]}
           />
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <FormField label={`Quantity`} error={errors[`line${index}.qtyOrdered`]}>
+            <FormField
+              label={`Quantity for line ${index + 1}`}
+              error={errors[`line${index}.qtyOrdered`]}
+            >
               {(props) => (
                 <Input
                   {...props}
@@ -193,7 +196,10 @@ export function OrderFormDialog({ order, onClose, onSaved }: OrderFormDialogProp
                 />
               )}
             </FormField>
-            <FormField label={`Unit cost`} error={errors[`line${index}.unitCost`]}>
+            <FormField
+              label={`Unit cost for line ${index + 1}`}
+              error={errors[`line${index}.unitCost`]}
+            >
               {(props) => (
                 <Input
                   {...props}

@@ -73,6 +73,8 @@ const APPROVED_TABLES = [
   'attachments',
 ];
 const ADDED_TABLES = [
+  'outside_trade_ins',
+  'outside_trade_in_parts',
   'states',
   'gst_rates',
   'hsn_codes',
@@ -99,6 +101,7 @@ const ADDED_TABLES = [
   'staff_days_off',
   'due_promises',
   'invoice_guarantors',
+  'login_otp_challenges',
 ];
 
 function migrationFiles(): { name: string; sql: string }[] {
@@ -182,6 +185,10 @@ describe('migrations', () => {
       '20261007003600_messaging_optout_templates',
       '20261007003700_holidays_and_roster',
       '20261007003800_due_promises_guarantors',
+      '20261007003900_app_settings_all_keys',
+      '20261130000100_super_admin_login_otp',
+      '20261130000200_company_logo_setting',
+      '20261201000100_outside_trade_ins',
     ]);
   });
 

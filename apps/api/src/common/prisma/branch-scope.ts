@@ -29,6 +29,8 @@ const BRANCH_MODELS = [
   'Invoice',
   'InvoiceLine',
   'Exchange',
+  'OutsideTradeIn',
+  'OutsideTradeInPart',
   'CreditNote',
   'CreditNoteLine',
   'PaymentAllocation',

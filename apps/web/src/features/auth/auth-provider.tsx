@@ -2,11 +2,26 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { LoginRequest, SessionResponse, SessionUser } from '@erp/contracts';
+import type {
+  LoginRequest,
+  LoginResponse,
+  OtpChallengeResponse,
+  ResendLoginOtpRequest,
+  SessionResponse,
+  SessionUser,
+  VerifyLoginOtpRequest,
+} from '@erp/contracts';
 import { clearActiveBranch } from '@/features/branches/active-branch';
 import { api } from '@/lib/api';
 import { onSessionExpired } from '@/lib/session-events';
-import { fetchSession, login, logout } from './auth-api';
+import {
+  fetchSession,
+  isOtpChallenge,
+  login,
+  logout,
+  resendLoginOtp,
+  verifyLoginOtp,
+} from './auth-api';
 
 export const SESSION_KEY = ['session'] as const;
 const SESSION_STALE_MS = 5 * 60_000;
@@ -19,7 +34,10 @@ interface AuthState {
   /** True when a signed-in user was signed out because their session ended. */
   expired: boolean;
   can: (permission: string) => boolean;
-  signIn: (values: LoginRequest) => Promise<SessionResponse>;
+  /** A Super Admin is not signed in yet when this returns a code challenge: finish with `verifyOtp`. */
+  signIn: (values: LoginRequest) => Promise<LoginResponse>;
+  verifyOtp: (values: VerifyLoginOtpRequest) => Promise<SessionResponse>;
+  resendOtp: (values: ResendLoginOtpRequest) => Promise<OtpChallengeResponse>;
   signOut: () => Promise<void>;
   applySession: (session: SessionResponse) => void;
   retry: () => void;
@@ -60,7 +78,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (values: LoginRequest) => {
-      const session = await login(values);
+      const response = await login(values);
+      if (!isOtpChallenge(response)) applySession(response);
+      return response;
+    },
+    [applySession],
+  );
+
+  const verifyOtp = useCallback(
+    async (values: VerifyLoginOtpRequest) => {
+      const session = await verifyLoginOtp(values);
       applySession(session);
       return session;
     },
@@ -93,8 +120,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const retry = useCallback(() => void query.refetch(), [query]);
 
   const value = useMemo<AuthState>(
-    () => ({ status, user, expired, can, signIn, signOut, applySession, retry }),
-    [status, user, expired, can, signIn, signOut, applySession, retry],
+    () => ({
+      status,
+      user,
+      expired,
+      can,
+      signIn,
+      verifyOtp,
+      resendOtp: resendLoginOtp,
+      signOut,
+      applySession,
+      retry,
+    }),
+    [status, user, expired, can, signIn, verifyOtp, signOut, applySession, retry],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

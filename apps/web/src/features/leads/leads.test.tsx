@@ -106,7 +106,7 @@ const handlers = (
   ),
   'GET /api/leads?*': () => jsonResponse(pageOf([summaryOf(current)])),
   [`GET /api/leads/${current.id}`]: () => jsonResponse(current),
-  'GET /api/leads/assignees': () =>
+  'GET /api/leads/assignees*': () =>
     jsonResponse([
       { id: ME, fullName: 'Meera Nair' },
       { id: ASHA, fullName: 'Asha Rao' },
@@ -751,5 +751,103 @@ describe('the age of a lead', () => {
       age: 42,
       rowVersion: 4,
     });
+  });
+});
+
+describe('adding a lead as a Super Admin', () => {
+  const SECOND_BRANCH = '9b6f6a8e-5a56-4a1c-9b1e-0f1d2c3b4a59';
+  const asSuperAdmin = (
+    branches: { id: string; code: string; name: string }[],
+    extra: Record<string, RouteHandler> = {},
+  ): Record<string, RouteHandler> => ({
+    ...handlers(WORKER, lead(), {
+      'POST /api/leads': () => jsonResponse(lead({ name: 'Asha Verma' }), 201),
+      ...extra,
+    }),
+    ...signedIn(
+      makeSession({
+        id: ME,
+        permissions: WORKER,
+        roles: ['SUPER_ADMIN'],
+        isSuperAdmin: true,
+        branches,
+      }),
+    ),
+  });
+  const fill = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'New lead' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Asha Verma');
+    await userEvent.type(within(dialog).getByLabelText('Phone'), '9000000077');
+    await userEvent.selectOptions(
+      await within(dialog)
+        .findByRole('option', { name: 'Phone enquiry' })
+        .then((o) => o.closest('select') as HTMLSelectElement),
+      'PHONE',
+    );
+    return dialog;
+  };
+
+  it('shows the branch to choose, already selected, when there is only one branch, and sends it', async () => {
+    const { calls } = open(asSuperAdmin([{ id: BRANCH_ID, code: 'HQ', name: 'Head Office' }]));
+    const dialog = await fill();
+
+    const branch = within(dialog).getByLabelText('Branch') as HTMLSelectElement;
+    expect(branch.value).toBe(BRANCH_ID);
+    expect(within(branch).getByRole('option', { name: 'HQ · Head Office' })).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add lead' }));
+    expect(await screen.findByText('Lead Asha Verma added')).toBeInTheDocument();
+    expect(sent(calls, 'POST /api/leads')[0]?.body).toMatchObject({ branchId: BRANCH_ID });
+  });
+
+  it('asks for the people to assign to in the chosen branch, not in no branch at all', async () => {
+    const { calls } = open(asSuperAdmin([{ id: BRANCH_ID, code: 'HQ', name: 'Head Office' }]));
+    await fill();
+    await waitFor(() =>
+      expect(calls.some((c) => c.key === `GET /api/leads/assignees?branchId=${BRANCH_ID}`)).toBe(
+        true,
+      ),
+    );
+    expect(calls.some((c) => c.key === 'GET /api/leads/assignees')).toBe(false);
+  });
+
+  it('makes a Super Admin with several branches choose one, and sends the choice', async () => {
+    const { calls } = open(
+      asSuperAdmin([
+        { id: BRANCH_ID, code: 'HQ', name: 'Head Office' },
+        { id: SECOND_BRANCH, code: 'KOL', name: 'Kolkata' },
+      ]),
+    );
+    const dialog = await fill();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add lead' }));
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText('Branch')).toHaveAttribute('aria-invalid', 'true'),
+    );
+    expect(sent(calls, 'POST /api/leads')).toHaveLength(0);
+
+    await userEvent.selectOptions(within(dialog).getByLabelText('Branch'), SECOND_BRANCH);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add lead' }));
+    expect(await screen.findByText('Lead Asha Verma added')).toBeInTheDocument();
+    expect(sent(calls, 'POST /api/leads')[0]?.body).toMatchObject({ branchId: SECOND_BRANCH });
+  });
+
+  it('explains when there is no active branch to choose from', async () => {
+    open(asSuperAdmin([]));
+    const dialog = await fill();
+    expect(within(dialog).getByText(/no active branch yet/i)).toBeInTheDocument();
+  });
+
+  it('does not show a branch to staff who have a single branch, and still sends it', async () => {
+    const { calls } = open(
+      handlers(WORKER, lead(), {
+        'POST /api/leads': () => jsonResponse(lead({ name: 'Asha Verma' }), 201),
+      }),
+    );
+    const dialog = await fill();
+    expect(within(dialog).queryByLabelText('Branch')).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add lead' }));
+    await screen.findByText('Lead Asha Verma added');
+    expect(sent(calls, 'POST /api/leads')[0]?.body).toMatchObject({ branchId: BRANCH_ID });
   });
 });

@@ -63,6 +63,34 @@ export const EnvSchema = z
     SMTP_FROM: z.string().trim().min(3).optional(),
     /** `fake` keeps messages in memory instead of sending them. Only for tests. */
     MESSAGING_MODE: z.enum(['live', 'fake']).optional(),
+    /**
+     * One-time code for Super Admin sign-in, sent by SMS through StartMessaging (non-DLT route). Without the key the
+     * code is only written to the server log, which is allowed outside production.
+     */
+    STARTMESSAGING_API_KEY: z.string().trim().min(1).optional(),
+    STARTMESSAGING_API_URL: z.url().default('https://api.startmessaging.com'),
+    /** The template id StartMessaging gave you. Left out of the request when not set. */
+    STARTMESSAGING_TEMPLATE_ID: z.string().trim().min(1).optional(),
+    /** Passed to the template as the `appName` variable. */
+    STARTMESSAGING_APP_NAME: z.string().trim().min(1).default('Moyna Enterprise'),
+    /** The mobile number that receives every Super Admin code: 10 digits, or with the country code, with or without +. */
+    SUPER_ADMIN_OTP_PHONE: z
+      .string()
+      .trim()
+      .regex(/^\+?\d{10,15}$/, 'must be a mobile number such as 9876543210 or +919876543210')
+      .optional(),
+    /** Put in front of a 10-digit SUPER_ADMIN_OTP_PHONE. */
+    OTP_COUNTRY_CODE: z
+      .string()
+      .trim()
+      .regex(/^\d{1,3}$/, 'must be digits, such as 91')
+      .default('91'),
+    /** A fixed 6-digit code for automated tests and demos. Refused in production. */
+    OTP_FIXED_CODE: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'must be exactly 6 digits')
+      .optional(),
     EXCHANGE_ADMIN_APPROVAL_LIMIT: z
       .string()
       .trim()
@@ -95,6 +123,19 @@ export const EnvSchema = z
         path: ['MESSAGING_MODE'],
         message: 'fake messaging sends nothing and cannot be used in production',
       });
+    if (env.OTP_FIXED_CODE)
+      context.addIssue({
+        code: 'custom',
+        path: ['OTP_FIXED_CODE'],
+        message: 'a fixed one-time code cannot be used in production',
+      });
+    for (const name of ['STARTMESSAGING_API_KEY', 'SUPER_ADMIN_OTP_PHONE'] as const)
+      if (!env[name])
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: 'is required in production: the Super Admin signs in with an SMS code',
+        });
     if (env.STORAGE_DRIVER === 'memory')
       context.addIssue({
         code: 'custom',

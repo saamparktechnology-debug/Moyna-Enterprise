@@ -33,20 +33,21 @@ const chooseCustomer = async (dialog: HTMLElement) => {
   );
 };
 const chooseItem = async (dialog: HTMLElement, typed: string, id: string) => {
-  await userEvent.type(within(dialog).getByLabelText('Item'), typed);
+  await userEvent.type(within(dialog).getByLabelText('Item for line 1'), typed);
   await userEvent.selectOptions(
-    await within(dialog).findByLabelText('Matching items for Item'),
+    await within(dialog).findByLabelText('Matching items for Item for line 1'),
     id,
   );
 };
 const fillPlainLine = async (dialog: HTMLElement, discount = '') => {
   await chooseCustomer(dialog);
   await chooseItem(dialog, 'BATT', ITEM_ID);
-  const qty = within(dialog).getByLabelText('Quantity');
+  const qty = within(dialog).getByLabelText('Quantity for line 1');
   await userEvent.clear(qty);
   await userEvent.type(qty, '2');
-  await userEvent.type(within(dialog).getByLabelText('Price'), '1000.00');
-  if (discount) await userEvent.type(within(dialog).getByLabelText('Discount'), discount);
+  await userEvent.type(within(dialog).getByLabelText('Price for line 1'), '1000.00');
+  if (discount)
+    await userEvent.type(within(dialog).getByLabelText('Discount for line 1'), discount);
 };
 
 describe('writing an invoice', () => {
@@ -56,8 +57,14 @@ describe('writing an invoice', () => {
     await waitFor(() =>
       expect(within(dialog).getByLabelText('Customer')).toHaveAttribute('aria-invalid', 'true'),
     );
-    expect(within(dialog).getByLabelText('Item')).toHaveAttribute('aria-invalid', 'true');
-    expect(within(dialog).getByLabelText('Price')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByLabelText('Item for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(within(dialog).getByLabelText('Price for line 1')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     expect(calls.some((call) => call.key === 'POST /api/invoices')).toBe(false);
   });
 
@@ -95,10 +102,10 @@ describe('writing an invoice', () => {
   it('tells the user when a discount is above what staff may give', async () => {
     const { dialog } = await openNew();
     await chooseItem(dialog, 'BATT', ITEM_ID);
-    await userEvent.type(within(dialog).getByLabelText('Price'), '1000.00');
-    await userEvent.type(within(dialog).getByLabelText('Discount'), '50.00');
+    await userEvent.type(within(dialog).getByLabelText('Price for line 1'), '1000.00');
+    await userEvent.type(within(dialog).getByLabelText('Discount for line 1'), '50.00');
     expect(within(dialog).queryByText(/a manager must issue this invoice/)).not.toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText('Discount'), '1');
+    await userEvent.type(within(dialog).getByLabelText('Discount for line 1'), '1');
     expect(
       await within(dialog).findByText('More than 5%: a manager must issue this invoice'),
     ).toBeInTheDocument();
@@ -111,9 +118,9 @@ describe('writing an invoice', () => {
     });
     await chooseCustomer(dialog);
     await chooseItem(dialog, 'TOTO', SERIAL_ITEM_ID);
-    expect(within(dialog).queryByLabelText('Quantity')).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Quantity for line 1')).not.toBeInTheDocument();
     await userEvent.selectOptions(await within(dialog).findByLabelText('Serial number'), UNIT_ID);
-    await userEvent.type(within(dialog).getByLabelText('Price'), '95000.00');
+    await userEvent.type(within(dialog).getByLabelText('Price for line 1'), '95000.00');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));
     expect(await screen.findByText('Draft invoice created')).toBeInTheDocument();
     expect(bodyOf(calls, 'POST /api/invoices')).toMatchObject({
@@ -171,7 +178,7 @@ describe('writing an invoice', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));
     expect(await within(dialog).findByText('The invoice has problems')).toBeInTheDocument();
     expect(within(dialog).getByText('BATT-48V has no GST rate')).toBeInTheDocument();
-    expect(within(dialog).getByLabelText('Price')).toHaveValue('1000.00');
+    expect(within(dialog).getByLabelText('Price for line 1')).toHaveValue('1000.00');
   });
 
   it('edits a draft with the version that was read', async () => {
@@ -184,8 +191,10 @@ describe('writing an invoice', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open draft for Ravi Kumar' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit draft invoice' });
-    expect(within(dialog).getByLabelText('Price')).toHaveValue(draft.lines[0]?.unitPrice);
-    const price = within(dialog).getByLabelText('Price');
+    expect(within(dialog).getByLabelText('Price for line 1')).toHaveValue(
+      draft.lines[0]?.unitPrice,
+    );
+    const price = within(dialog).getByLabelText('Price for line 1');
     await userEvent.clear(price);
     await userEvent.type(price, '1100.00');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));

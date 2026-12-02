@@ -55,13 +55,16 @@ const fillLine = async (dialog: HTMLElement) => {
     await within(dialog).findByLabelText('Matching customers'),
     CUSTOMER_ID,
   );
-  await userEvent.type(within(dialog).getByLabelText('Item'), 'BATT');
-  await userEvent.selectOptions(await within(dialog).findByLabelText('Matching items'), ITEM_ID);
-  await userEvent.type(within(dialog).getByLabelText('Price'), '1000.00');
+  await userEvent.type(within(dialog).getByLabelText('Item for line 1'), 'BATT');
+  await userEvent.selectOptions(
+    await within(dialog).findByLabelText('Matching items for Item for line 1'),
+    ITEM_ID,
+  );
+  await userEvent.type(within(dialog).getByLabelText('Price for line 1'), '1000.00');
 };
 
 describe('the broker on an invoice', () => {
-  it('offers only brokers who have a rule, and sends the one chosen', async () => {
+  it('offers the active brokers, with their rule when they have one, and sends the one chosen', async () => {
     const { dialog, calls } = await openNew(
       withBrokers([...MANAGER, 'brokers.view'], {
         'POST /api/invoices': () => jsonResponse(makeInvoice({ id: 'inv-9' }), 201),
@@ -72,7 +75,7 @@ describe('the broker on an invoice', () => {
     const options = within(select)
       .getAllByRole('option')
       .map((o) => o.textContent);
-    expect(options).toEqual(['No broker', 'Ravi Broker · 2.5%']);
+    expect(options).toEqual(['No broker', 'Ravi Broker · 2.5%', 'Bare Broker']);
     await fillLine(dialog);
     await userEvent.selectOptions(select, BROKER_ID);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));

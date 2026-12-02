@@ -22,6 +22,7 @@ export * from './leads.js';
 export * from './brokers.js';
 export * from './quotations.js';
 export * from './exchanges.js';
+export * from './trade-ins.js';
 export * from './due-followup.js';
 export * from './holidays.js';
 export * from './hr.js';

@@ -67,7 +67,7 @@ describe('seed', () => {
       users: 1,
       userRoles: 1,
       userBranches: 1,
-      sequences: 11,
+      sequences: 12,
     });
   });
 
@@ -123,7 +123,7 @@ describe('seed', () => {
 
   it('creates one number series per document type for the current financial year, with the branch code in the prefix', async () => {
     const sequences = await prisma.documentSequence.findMany({ orderBy: { docType: 'asc' } });
-    expect(sequences).toHaveLength(11);
+    expect(sequences).toHaveLength(12);
     expect(new Set(sequences.map((s) => s.financialYear))).toEqual(new Set(['2026-27']));
     expect(sequences.find((s) => s.docType === 'INVOICE_GST')).toMatchObject({
       prefix: 'HQG',
@@ -174,7 +174,7 @@ describe('seed', () => {
 
   it('starts a new number series when a new financial year begins, without touching the old one', async () => {
     await runSeed(prisma, config, new Date('2027-04-05T10:00:00+05:30'));
-    expect(await prisma.documentSequence.count()).toBe(22);
+    expect(await prisma.documentSequence.count()).toBe(24);
     await prisma.documentSequence.updateMany({
       where: { financialYear: '2026-27' },
       data: { nextNumber: 41 },

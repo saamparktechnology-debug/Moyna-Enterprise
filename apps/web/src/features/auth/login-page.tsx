@@ -1,17 +1,19 @@
 //apps/web/src/features/auth/login-page.tsx
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
-import { useId, useState } from 'react';
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldCheck, User } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { LoginRequestSchema } from '@erp/contracts';
-import type { LoginRequest } from '@erp/contracts';
+import { OTP_LENGTH } from '@erp/contracts';
+import type { LoginRequest, OtpChallengeResponse } from '@erp/contracts';
 import heroImage from '@/assets/login-hero.jpg';
 import { Alert } from '@/components/alert';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { isOtpChallenge } from './auth-api';
 import { useAuth } from './auth-provider';
 
 function safeDestination(from: unknown): string {
@@ -93,6 +95,155 @@ const inputClass = cn(
   'aria-invalid:border-destructive aria-invalid:ring-destructive/20',
 );
 
+interface OtpStepProps {
+  challenge: OtpChallengeResponse;
+  onChallenge: (challenge: OtpChallengeResponse) => void;
+  onBack: () => void;
+}
+
+/** Second step of a Super Admin sign-in: the code that was sent to their phone. */
+function OtpStep({ challenge, onChallenge, onBack }: OtpStepProps) {
+  const { verifyOtp, resendOtp } = useAuth();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // The countdown restarts whenever a new challenge arrives (a resend), without an effect to copy it in.
+  const [countdown, setCountdown] = useState({
+    source: challenge,
+    left: challenge.resendAfterSeconds,
+  });
+  if (countdown.source !== challenge)
+    setCountdown({ source: challenge, left: challenge.resendAfterSeconds });
+  const secondsToResend = countdown.left;
+  useEffect(() => {
+    if (secondsToResend <= 0) return undefined;
+    const timer = window.setTimeout(
+      () => setCountdown((current) => ({ ...current, left: current.left - 1 })),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [secondsToResend]);
+
+  const complete = code.length === OTP_LENGTH;
+
+  const submit = async () => {
+    if (!complete) {
+      setError(`Enter the ${OTP_LENGTH}-digit code`);
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      // The page moves on by itself once the session exists.
+      await verifyOtp({ challengeId: challenge.challengeId, otp: code });
+    } catch (failure) {
+      setBusy(false);
+      setCode('');
+      setError(failure instanceof ApiError ? failure.message : 'Something went wrong. Try again.');
+    }
+  };
+
+  const resend = async () => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      onChallenge(await resendOtp({ challengeId: challenge.challengeId }));
+      setCode('');
+      setNotice('A new code was sent.');
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-[23.75rem] -translate-y-5">
+      <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-(--login-field-border) bg-(--login-badge) px-3.5 py-1.5 text-sm text-(--login-heading)">
+        <span className="size-2 rounded-full bg-(--login-badge-dot)" aria-hidden="true" />
+        Super Admin verification
+      </p>
+      <h1 className="text-[2.75rem] font-extrabold leading-tight tracking-tight text-(--login-heading)">
+        Check your phone
+      </h1>
+      <p className="mt-2 text-xl text-muted-foreground">
+        We sent a {OTP_LENGTH}-digit code to {challenge.phoneHint}
+      </p>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+        noValidate
+        className="mt-7 space-y-5"
+      >
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        {notice ? <Alert>{notice}</Alert> : null}
+
+        <Field label="Sign-in code" error={undefined}>
+          {(props) => (
+            <div className="relative">
+              <KeyRound
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                {...props}
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                maxLength={OTP_LENGTH}
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+                className={cn(inputClass, 'tracking-[0.4em]')}
+              />
+            </div>
+          )}
+        </Field>
+
+        <Button
+          type="submit"
+          disabled={busy}
+          className="h-12! w-full rounded-lg bg-(--login-button) text-base font-semibold text-primary-foreground shadow-sm hover:bg-(--login-button-hover)"
+        >
+          {busy ? (
+            'Checking…'
+          ) : (
+            <>
+              Verify and sign in
+              <ArrowRight aria-hidden="true" className="size-5" />
+            </>
+          )}
+        </Button>
+
+        <div className="flex items-center justify-between text-sm">
+          <button
+            type="button"
+            onClick={onBack}
+            disabled={busy}
+            className="font-medium text-(--login-field-focus) hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Back to sign in
+          </button>
+          <button
+            type="button"
+            onClick={() => void resend()}
+            disabled={busy || secondsToResend > 0}
+            className="font-medium text-(--login-field-focus) hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:text-muted-foreground disabled:no-underline"
+          >
+            {secondsToResend > 0 ? `Send a new code in ${secondsToResend}s` : 'Send a new code'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function LoginPage() {
   const { user, expired, signIn } = useAuth();
   const navigate = useNavigate();
@@ -100,6 +251,7 @@ export function LoginPage() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [challenge, setChallenge] = useState<OtpChallengeResponse | null>(null);
   const {
     register,
     handleSubmit,
@@ -125,9 +277,13 @@ export function LoginPage() {
   const onSubmit = handleSubmit(async (values) => {
     setServerError(null);
     try {
-      const session = await signIn(values);
+      const outcome = await signIn(values);
+      if (isOtpChallenge(outcome)) {
+        setChallenge(outcome);
+        return;
+      }
       navigate(
-        session.user.mustChangePassword
+        outcome.user.mustChangePassword
           ? '/change-password'
           : safeDestination((location.state as { from?: unknown } | null)?.from),
         { replace: true },
@@ -168,110 +324,118 @@ export function LoginPage() {
       {/* Sign-in */}
       <section className="flex min-h-screen flex-col px-6 pb-14 pt-8 sm:px-12 lg:px-[4.25rem]">
         <div className="flex flex-1 items-center justify-center">
-          <div className="w-full max-w-[23.75rem] -translate-y-5">
-            <div className="mb-8 flex items-center gap-3 lg:hidden">
-              <BrandMark className="size-12 shrink-0" />
-              <p className="text-xl font-extrabold uppercase tracking-tight text-(--login-heading)">
-                Moyna Enterprise
-              </p>
-            </div>
-
-            <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-(--login-field-border) bg-(--login-badge) px-3.5 py-1.5 text-sm text-(--login-heading)">
-              <span className="size-2 rounded-full bg-(--login-badge-dot)" aria-hidden="true" />
-              Enterprise Portal
-            </p>
-            <h1 className="text-[2.75rem] font-extrabold leading-tight tracking-tight text-(--login-heading)">
-              Welcome back
-            </h1>
-            <p className="mt-2 text-xl text-muted-foreground">Sign in to your workspace</p>
-
-            <form onSubmit={onSubmit} noValidate className="mt-7 space-y-5">
-              {expired ? <Alert>Your session ended. Sign in again to continue.</Alert> : null}
-              {serverError ? <Alert tone="error">{serverError}</Alert> : null}
-
-              <Field label="Username" error={errors.username?.message}>
-                {(props) => (
-                  <div className="relative">
-                    <User
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
-                    />
-                    <input
-                      {...props}
-                      type="text"
-                      autoComplete="username"
-                      autoFocus
-                      className={inputClass}
-                      {...register('username')}
-                    />
-                  </div>
-                )}
-              </Field>
-
-              <Field label="Password" error={errors.password?.message}>
-                {(props) => (
-                  <div className="relative">
-                    <Lock
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
-                    />
-                    <input
-                      {...props}
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      className={inputClass}
-                      {...register('password')}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((shown) => !shown)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      aria-pressed={showPassword}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      {showPassword ? (
-                        <EyeOff aria-hidden="true" className="size-5" />
-                      ) : (
-                        <Eye aria-hidden="true" className="size-5" />
-                      )}
-                    </button>
-                  </div>
-                )}
-              </Field>
-
-              <div className="-mt-1 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowHelp((shown) => !shown)}
-                  aria-expanded={showHelp}
-                  className="text-sm font-medium text-(--login-field-focus) hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  Forgot password?
-                </button>
-              </div>
-              {showHelp ? (
-                <p className="rounded-lg bg-(--login-badge) px-3.5 py-2.5 text-sm text-(--login-heading)">
-                  Ask your Admin to reset your password. They will give you a temporary one, and you
-                  will choose a new password when you sign in.
+          {challenge ? (
+            <OtpStep
+              challenge={challenge}
+              onChallenge={setChallenge}
+              onBack={() => setChallenge(null)}
+            />
+          ) : (
+            <div className="w-full max-w-[23.75rem] -translate-y-5">
+              <div className="mb-8 flex items-center gap-3 lg:hidden">
+                <BrandMark className="size-12 shrink-0" />
+                <p className="text-xl font-extrabold uppercase tracking-tight text-(--login-heading)">
+                  Moyna Enterprise
                 </p>
-              ) : null}
+              </div>
 
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                className="h-12! w-full rounded-lg bg-(--login-button) text-base font-semibold text-primary-foreground shadow-sm hover:bg-(--login-button-hover)"
-              >
-                {isSubmitting ? (
-                  'Signing in…'
-                ) : (
-                  <>
-                    Sign in
-                    <ArrowRight aria-hidden="true" className="size-5" />
-                  </>
-                )}
-              </Button>
-            </form>
-          </div>
+              <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-(--login-field-border) bg-(--login-badge) px-3.5 py-1.5 text-sm text-(--login-heading)">
+                <span className="size-2 rounded-full bg-(--login-badge-dot)" aria-hidden="true" />
+                Enterprise Portal
+              </p>
+              <h1 className="text-[2.75rem] font-extrabold leading-tight tracking-tight text-(--login-heading)">
+                Welcome back
+              </h1>
+              <p className="mt-2 text-xl text-muted-foreground">Sign in to your workspace</p>
+
+              <form onSubmit={onSubmit} noValidate className="mt-7 space-y-5">
+                {expired ? <Alert>Your session ended. Sign in again to continue.</Alert> : null}
+                {serverError ? <Alert tone="error">{serverError}</Alert> : null}
+
+                <Field label="Username" error={errors.username?.message}>
+                  {(props) => (
+                    <div className="relative">
+                      <User
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+                      />
+                      <input
+                        {...props}
+                        type="text"
+                        autoComplete="username"
+                        autoFocus
+                        className={inputClass}
+                        {...register('username')}
+                      />
+                    </div>
+                  )}
+                </Field>
+
+                <Field label="Password" error={errors.password?.message}>
+                  {(props) => (
+                    <div className="relative">
+                      <Lock
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+                      />
+                      <input
+                        {...props}
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        className={inputClass}
+                        {...register('password')}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((shown) => !shown)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        {showPassword ? (
+                          <EyeOff aria-hidden="true" className="size-5" />
+                        ) : (
+                          <Eye aria-hidden="true" className="size-5" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </Field>
+
+                <div className="-mt-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowHelp((shown) => !shown)}
+                    aria-expanded={showHelp}
+                    className="text-sm font-medium text-(--login-field-focus) hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                {showHelp ? (
+                  <p className="rounded-lg bg-(--login-badge) px-3.5 py-2.5 text-sm text-(--login-heading)">
+                    Ask your Admin to reset your password. They will give you a temporary one, and
+                    you will choose a new password when you sign in.
+                  </p>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="h-12! w-full rounded-lg bg-(--login-button) text-base font-semibold text-primary-foreground shadow-sm hover:bg-(--login-button-hover)"
+                >
+                  {isSubmitting ? (
+                    'Signing in…'
+                  ) : (
+                    <>
+                      Sign in
+                      <ArrowRight aria-hidden="true" className="size-5" />
+                    </>
+                  )}
+                </Button>
+              </form>
+            </div>
+          )}
         </div>
 
         <p className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">

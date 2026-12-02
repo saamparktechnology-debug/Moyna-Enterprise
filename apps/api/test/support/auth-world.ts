@@ -7,6 +7,8 @@ import { runSeed } from '../../../../prisma/seed/run-seed.js';
 import { loadSeedConfig } from '../../../../prisma/seed/seed-env.js';
 import { createWorld } from './fixtures.js';
 import type { World } from './fixtures.js';
+import { OTP_SENDER } from '../../src/features/auth/otp-sender.js';
+import type { FakeOtpSender } from '../../src/features/auth/otp-sender.js';
 import { TEST_DATABASE_URL } from './test-env.js';
 
 export const ORIGIN = 'http://localhost:5173';
@@ -74,17 +76,41 @@ export class TestClient {
   readonly agent;
   csrf = '';
 
-  constructor(app: NestExpressApplication) {
+  constructor(private readonly app: NestExpressApplication) {
     this.agent = request.agent(app.getHttpServer());
   }
 
-  async login(username: string, password = PASSWORD): Promise<request.Response> {
+  /** The fake SMS sender: its last code is what a Super Admin would have received. */
+  get sms(): FakeOtpSender {
+    return this.app.get<FakeOtpSender>(OTP_SENDER, { strict: false });
+  }
+
+  /** The password step only. A Super Admin gets a code challenge back, not a session. */
+  async passwordStep(username: string, password = PASSWORD): Promise<request.Response> {
     const response = await this.agent
       .post('/auth/login')
       .set('Origin', ORIGIN)
       .send({ username, password });
+    if (response.status === 200 && response.body.csrfToken) this.csrf = response.body.csrfToken;
+    return response;
+  }
+
+  async verifyOtp(challengeId: string, otp: string): Promise<request.Response> {
+    const response = await this.agent
+      .post('/auth/login/otp/verify')
+      .set('Origin', ORIGIN)
+      .send({ challengeId, otp });
     if (response.status === 200) this.csrf = response.body.csrfToken;
     return response;
+  }
+
+  /** Signs in completely: for a Super Admin that includes entering the code the fake SMS received. */
+  async login(username: string, password = PASSWORD): Promise<request.Response> {
+    const response = await this.passwordStep(username, password);
+    if (response.status !== 200 || response.body.otpRequired !== true) return response;
+    const code = this.sms.lastCodeFor(username);
+    if (!code) throw new Error(`No sign-in code was sent for ${username}`);
+    return this.verifyOtp(response.body.challengeId, code);
   }
 
   get(path: string): request.Test {

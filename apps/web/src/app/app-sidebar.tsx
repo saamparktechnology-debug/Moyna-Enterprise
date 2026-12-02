@@ -6,6 +6,7 @@ import { FavoritesNav, NavItemRow } from '@/components/favorites-nav';
 import { NavSearchInput, NavSearchList, useNavSearch } from '@/components/nav-search';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useBranding } from '@/features/settings/use-settings';
 import { moveEntry, toggleFavourite } from '@/lib/preferences';
 import type { Preferences } from '@/lib/preferences';
 import { cn } from '@/lib/utils';
@@ -34,6 +35,9 @@ export function AppSidebar({
   onNavigate,
 }: AppSidebarProps) {
   const { groups, items } = useVisibleNav();
+  const branding = useBranding();
+  const companyName = branding.data?.companyName ?? null;
+  const logo = branding.data?.logoDataUrl ?? null;
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [closedGroups, setClosedGroups] = useState<readonly string[]>([]);
@@ -68,16 +72,25 @@ export function AppSidebar({
           collapsed && 'justify-center px-0',
         )}
       >
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
-        >
-          <Boxes className="size-4" />
-        </span>
+        {logo ? (
+          <img
+            src={logo}
+            alt={companyName ? `${companyName} logo` : 'Company logo'}
+            className="size-8 shrink-0 rounded-lg object-contain"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+          >
+            <Boxes className="size-4" />
+          </span>
+        )}
         <span
           className={cn('truncate text-base font-semibold tracking-tight', collapsed && 'sr-only')}
+          title={companyName ?? undefined}
         >
-          ERP
+          {companyName ?? 'ERP'}
         </span>
       </div>
 

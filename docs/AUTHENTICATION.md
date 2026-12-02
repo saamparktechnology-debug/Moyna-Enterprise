@@ -9,6 +9,18 @@ Three global guards run on every request, in this order, then an interceptor:
 3. **Permission guard.** The endpoint must declare one of `@Public()`, `@Authenticated()` or `@RequirePermission('x.y')`. An endpoint with none of them is refused, so forgetting a rule can never leave an endpoint open. A test fails the build if a real endpoint has no rule.
 4. **Branch context.** After the guards, the request runs inside the user's branch context, so every database query is limited to their branches (see `docs/DATABASE.md`).
 
+## Super Admin sign-in code (SMS one-time password)
+
+A user with the Super Admin role is not signed in by the password alone. The flow is **username + password -> code sent by SMS -> code entered -> signed in**. Every other user signs in with username and password only, exactly as before.
+
+1. `POST /auth/login` checks the password as usual (same lockout and throttling). For a Super Admin it then sends a 6-digit code and answers `{ otpRequired: true, challengeId, phoneHint, expiresInSeconds, resendAfterSeconds }` with **no cookie**. Anyone else gets the session straight away.
+2. `POST /auth/login/otp/verify` with `{ challengeId, otp }` checks the code and, if right, answers with the session and sets the cookie.
+3. `POST /auth/login/otp/resend` with `{ challengeId }` sends a new code for the same sign-in.
+
+Rules: the code is 6 digits from a secure random source, valid for 5 minutes, and can be used once. Only a keyed hash of it is stored (table `login_otp_challenges`); it is never logged or written to the audit log. Five wrong codes end that sign-in, and every wrong code also counts as a failed sign-in (five lock the account for 15 minutes, and the per-address throttle applies). Starting a new sign-in cancels any earlier pending one. A new code can be asked for after 30 seconds, at most 3 times per sign-in, and no sign-in lives longer than 15 minutes. With a real SMS service one account can ask for at most 10 codes an hour.
+
+Delivery: StartMessaging's non-DLT route, `POST {STARTMESSAGING_API_URL}/otp/send` with header `X-API-Key` and body `{ phoneNumber, templateId?, variables: { otp, appName } }`. StartMessaging documents a send endpoint only, so the code is made and checked here. The number is `SUPER_ADMIN_OTP_PHONE`, the same for every Super Admin. In development without `STARTMESSAGING_API_KEY` the code is written to the API's console; in production the API refuses to start without the key and the number. `OTP_FIXED_CODE` gives a fixed code for automated tests and is refused in production.
+
 ## Sessions
 
 - The cookie holds a random 256-bit token. Only its SHA-256 is stored, so a database leak does not reveal live sessions.
@@ -27,7 +39,9 @@ Five failed sign-ins lock the account for 15 minutes. Twenty failed sign-ins fro
 
 | Endpoint                              | Who                     | What                                                                                       |
 | ------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
-| `POST /auth/login`                    | public (origin checked) | sign in, sets the cookie                                                                   |
+| `POST /auth/login`                    | public (origin checked) | sign in, sets the cookie; a Super Admin gets a code challenge instead (see above)          |
+| `POST /auth/login/otp/verify`         | public (origin checked) | Super Admin: the SMS code, sets the cookie                                                 |
+| `POST /auth/login/otp/resend`         | public (origin checked) | Super Admin: sends a new code for the pending sign-in                                      |
 | `POST /auth/logout`                   | public (origin checked) | ends the session, clears the cookie                                                        |
 | `GET /auth/session`                   | signed in               | current user, permissions, branches, CSRF token                                            |
 | `POST /auth/change-password`          | signed in               | changes the password, ends every other session, starts a fresh one                         |

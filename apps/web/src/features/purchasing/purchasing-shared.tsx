@@ -38,14 +38,23 @@ export const STATUS_TEXT: Record<PurchaseOrder['status'], string> = {
 
 export const label = (value: string): string => value.toLowerCase().replaceAll('_', ' ');
 
-/** The branch a document is for: the branch the user is working in, the only branch they have, or one they choose. */
+/**
+ * The branch a document is for: the branch the user is working in, the only branch they have, or one they choose.
+ * A Super Admin works across every branch, so the server never picks one for them: they always choose, even when
+ * there is only one (it is then already selected).
+ */
 export function useBranchChoice() {
   const { user } = useAuth();
   const active = useActiveBranch();
   const branches = user?.branches ?? [];
   const only = branches.length === 1 ? branches[0]?.id : undefined;
   const [branchId, setBranchId] = useState(active ?? only ?? '');
-  return { branches, branchId, setBranchId, mustChoose: branches.length > 1 };
+  return {
+    branches,
+    branchId,
+    setBranchId,
+    mustChoose: branches.length > 1 || user?.isSuperAdmin === true,
+  };
 }
 
 interface BranchFieldProps {
@@ -56,7 +65,15 @@ interface BranchFieldProps {
 export function BranchField({ choice, error }: BranchFieldProps) {
   if (!choice.mustChoose) return null;
   return (
-    <FormField label="Branch" error={error}>
+    <FormField
+      label="Branch"
+      error={error}
+      hint={
+        choice.branches.length === 0
+          ? 'There is no active branch yet. Add one under Branches.'
+          : undefined
+      }
+    >
       {(props) => (
         <Select
           {...props}

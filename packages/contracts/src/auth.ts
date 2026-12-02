@@ -42,6 +42,35 @@ export const SessionResponseSchema = z.object({
 });
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
+/** Sent instead of a session when the account must also enter a code that was sent to its phone. */
+export const OTP_LENGTH = 6;
+
+export const OtpChallengeResponseSchema = z.object({
+  otpRequired: z.literal(true),
+  challengeId: z.uuid(),
+  /** The number the code went to, with the middle hidden, for example +91 ******3210. */
+  phoneHint: z.string(),
+  expiresInSeconds: z.number().int().positive(),
+  resendAfterSeconds: z.number().int().nonnegative(),
+});
+export type OtpChallengeResponse = z.infer<typeof OtpChallengeResponseSchema>;
+
+/** A password-only account gets its session straight away; a Super Admin gets a code to enter first. */
+export const LoginResponseSchema = z.union([SessionResponseSchema, OtpChallengeResponseSchema]);
+export type LoginResponse = z.infer<typeof LoginResponseSchema>;
+
+export const VerifyLoginOtpRequestSchema = z.object({
+  challengeId: z.uuid(),
+  otp: z
+    .string()
+    .trim()
+    .regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `Enter the ${OTP_LENGTH}-digit code`),
+});
+export type VerifyLoginOtpRequest = z.infer<typeof VerifyLoginOtpRequestSchema>;
+
+export const ResendLoginOtpRequestSchema = z.object({ challengeId: z.uuid() });
+export type ResendLoginOtpRequest = z.infer<typeof ResendLoginOtpRequestSchema>;
+
 export const ResetPasswordResponseSchema = z.object({ temporaryPassword: z.string() });
 export type ResetPasswordResponse = z.infer<typeof ResetPasswordResponseSchema>;
 

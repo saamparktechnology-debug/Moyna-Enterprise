@@ -23,8 +23,9 @@ export function LeadFormDialog({ lead, onClose, onSaved }: Props) {
   const { user } = useAuth();
   const { create, update } = useLeadMutations();
   const sources = useLeadSources();
-  const assignees = useAssignees(!lead);
   const choice = useBranchChoice();
+  // The people offered depend on the branch, so nothing is asked until a branch is chosen.
+  const assignees = useAssignees(!lead && choice.branchId !== '', choice.branchId);
   const [name, setName] = useState(lead?.name ?? '');
   const [phone, setPhone] = useState(lead?.phone ?? '');
   const [source, setSource] = useState(lead?.source ?? '');
@@ -71,15 +72,18 @@ export function LeadFormDialog({ lead, onClose, onSaved }: Props) {
       age: age.trim() === '' ? null : Number(age.trim()),
       assignedTo: assignedTo === '' ? null : assignedTo,
       ...(note.trim() ? { note: note.trim() } : {}),
-      ...(choice.mustChoose ? { branchId: choice.branchId } : {}),
+      ...(choice.branchId ? { branchId: choice.branchId } : {}),
     };
     const parsed = CreateLeadRequestSchema.safeParse(request);
-    if (!parsed.success) {
+    const needsBranch = choice.mustChoose && choice.branchId === '';
+    if (!parsed.success || needsBranch) {
       const found: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const field = issue.path.join('.') || 'form';
-        if (!found[field]) found[field] = issue.message;
-      }
+      if (!parsed.success)
+        for (const issue of parsed.error.issues) {
+          const field = issue.path.join('.') || 'form';
+          if (!found[field]) found[field] = issue.message;
+        }
+      if (needsBranch) found['branchId'] = 'Choose a branch';
       setErrors(found);
       return;
     }
