@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <meta name="theme-color" content="#0c100d">
+  <title>Contact | MOYNA ENTERPRISE</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <header class="site-header">
+    <div class="container navbar">
+
+      <a class="brand" id="brand" href="index.html">
+        <img class="brand-logo" src="assets/branding/Logo (2).png" alt="Moyna Enterprise">
+        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
+      </a>
+
+      <nav class="nav-links" id="navLinks">
+        <a href="index.html">Home</a>
+        <a href="products.html">Products</a>
+        <a href="contact.html" class="active">Contact</a>
+        <a href="about.html">About Us</a>
+      </nav>
+
+      <div class="nav-actions">
+        <!--<button class="icon-btn" id="themeBtn">☀</button>-->
+        <button class="menu-btn" id="menuBtn">☰</button>
+      </div>
+
+    </div>
+  </header>
+
+  <section class="page-header">
+    <div class="container">
+
+      <div class="eyebrow">We are here to help</div>
+
+      <h1>Let's talk<br>business.</h1>
+
+      <p>
+        Have a question about a vehicle, battery, spare part
+        or material? Send us an enquiry or contact us directly.
+      </p>
+
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:15px">
+    <div class="container contact-grid">
+
+      <!-- CONTACT INFORMATION -->
+
+      <div class="contact-card">
+
+        <div class="eyebrow">Contact information</div>
+
+        <h3>Get in touch</h3>
+
+        <div class="contact-item">
+          <small>WhatsApp / Phone</small>
+          <strong data-phone>+91 00000 00000</strong>
+          <br>
+          <a class="category-link" data-whatsapp target="_blank" rel="noopener noreferrer">
+            Message us on WhatsApp ↗
+          </a>
+        </div>
+
+        <div class="contact-item">
+          <small>Email</small>
+          <strong>
+            <a data-email href="#">moynaenterprise@example.com</a>
+          </strong>
+        </div>
+
+        <div class="contact-item">
+          <small>Business</small>
+          <strong>MOYNA ENTERPRISE</strong>
+        </div>
+
+        <div class="contact-item">
+          <small>Products</small>
+          <strong>Electric Vehicles · Batteries · Spare Parts · Raw Materials</strong>
+        </div>
+
+        <a href="products.html" class="btn btn-secondary" style="margin-top:20px">
+          Explore products ↗
+        </a>
+
+      </div>
+
+      <!-- ENQUIRY FORM -->
+
+      <div class="contact-card">
+
+        <div class="eyebrow">Send an enquiry</div>
+
+        <h3>How can we help?</h3>
+
+        <form class="contact-form" id="enquiryForm">
+
+          <div class="form-group">
+            <label for="formName">Full name</label>
+            <input type="text" id="formName" placeholder="Enter your name" required>
+          </div>
+
+          <div class="form-group">
+            <label for="formPhone">Phone number</label>
+            <input type="tel" id="formPhone" placeholder="Enter your phone number" required>
+          </div>
+
+          <div class="form-group">
+            <label for="formCategory">Product category</label>
+
+            <select id="formCategory" required>
+              <option value="">Select category</option>
+              <option>Electric Vehicles</option>
+              <option>Batteries</option>
+              <option>Spare Parts</option>
+              <option>Raw Materials</option>
+              <option>General Enquiry</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="formMessage">Your enquiry</label>
+
+            <textarea id="formMessage" placeholder="Write your enquiry here..." required></textarea>
+          </div>
+
+          <button class="btn btn-primary" type="submit">
+            Send enquiry via WhatsApp ↗
+          </button>
+
+        </form>
+
+      </div>
+
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+
+      <div class="cta">
+        <div>
+          <div class="eyebrow">Need product information?</div>
+          <h2>We're just a message away.</h2>
+          <p>
+            Contact us directly on WhatsApp to discuss
+            products, specifications, availability and purchasing.
+          </p>
+        </div>
+
+        <a class="btn btn-primary" data-whatsapp target="_blank" rel="noopener noreferrer">
+          WhatsApp us ↗
+        </a>
+      </div>
+
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container footer-row">
+
+      <a class="brand" href="index.html">
+        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
+      </a>
+
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="products.html">Products</a>
+        <a href="contact.html">Contact</a>
+        <a href="about.html">About Us</a>
+      </div>
+
+      <p> All rights reserved © <span id="year"></span> <a href="https://www.saampark.com" target="_blank"> SRC.</a></p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+
+</html>

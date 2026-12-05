@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <meta name="theme-color" content="#0c100d">
+  <title>Products | MOYNA ENTERPRISE</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <header class="site-header">
+    <div class="container navbar">
+
+      <a class="brand" id="brand" href="index.html">
+        <img class="brand-logo" src="assets/branding/Logo (2).png" alt="Moyna Enterprise">
+        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
+      </a>
+
+      <nav class="nav-links" id="navLinks">
+        <a href="index.html">Home</a>
+        <a href="products.html" class="active">Products</a>
+        <a href="contact.html">Contact</a>
+        <a href="about.html">About Us</a>
+      </nav>
+
+      <div class="nav-actions">
+        <!--<button class="icon-btn" id="themeBtn">☀</button>-->
+        <button class="menu-btn" id="menuBtn">☰</button>
+      </div>
+
+    </div>
+  </header>
+
+  <section class="page-header">
+    <div class="container">
+
+      <div class="eyebrow">Our collection</div>
+
+      <h1>Explore our<br>product catalogue.</h1>
+
+      <p>
+        Explore electric vehicles, batteries, spare parts and
+        raw materials available through MOYNA ENTERPRISE.
+        Find the product you're looking for.
+      </p>
+
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:15px">
+    <div class="container">
+
+      <div class="filters" id="productFilters">
+
+        <button class="filter-btn active" data-filter="all">
+          All Products
+        </button>
+
+        <button class="filter-btn" data-filter="vehicles">
+          Vehicles
+        </button>
+
+        <button class="filter-btn" data-filter="batteries">
+          Batteries
+        </button>
+
+        <button class="filter-btn" data-filter="spare">
+          Spare Parts
+        </button>
+
+        <button class="filter-btn" data-filter="raw">
+          Raw Materials
+        </button>
+
+      </div>
+
+      <input class="search" id="productSearch" type="search"
+        placeholder="⌕ Search products, brands or specifications...">
+
+      <div class="product-grid" id="allProducts"></div>
+
+      <div class="empty" id="productEmpty">
+        No products found. Try another search or category.
+      </div>
+
+    </div>
+  </section>
+
+  <!-- PRODUCT MODAL -->
+
+  <div class="modal" id="productModal" role="dialog" aria-modal="true">
+
+    <div class="modal-box">
+
+      <div class="modal-top">
+        <span class="eyebrow" style="margin:0">PRODUCT DETAILS</span>
+        <button class="modal-close" id="modalClose">×</button>
+      </div>
+
+      <div class="modal-body">
+
+        <div class="modal-image" id="modalImage"></div>
+
+        <div class="modal-content">
+
+          <div class="product-company" id="modalCompany"></div>
+
+          <h2 id="modalTitle"></h2>
+
+          <p id="modalDescription"></p>
+
+          <div class="modal-specs" id="modalSpecs"></div>
+
+          <button class="btn btn-primary" id="modalBook">
+            Enquire on WhatsApp ↗
+          </button>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-row">
+
+      <a class="brand" href="index.html">
+        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
+      </a>
+
+      <div class="footer-links">
+        <a href="index.html">Home</a>
+        <a href="products.html">Products</a>
+        <a href="contact.html">Contact</a>
+        <a href="about.html">About Us</a>
+      </div>
+
+      <p> All rights reserved © <span id="year"></span> <a href="https://www.saampark.com" target="_blank"> SRC.</a></p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+
+</html>
