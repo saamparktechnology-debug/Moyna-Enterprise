@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <meta name="theme-color" content="#0c100d">
+    <meta name="description"
+        content="Terms of Service for MOYNA ENTERPRISE covering website usage, product enquiries, warranties, and WhatsApp Business API (Meta Business Platform) communications.">
+    <title>Terms of Service | MOYNA ENTERPRISE</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        /* Scoped Legal Page Styles — matches MOYNA ENTERPRISE design system */
+        .legal-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 24px;
+        }
+
+        .legal-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 14px;
+            border-radius: 30px;
+            background: var(--surface, #ffffff);
+            border: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--muted, #69736a);
+        }
+
+        .legal-badge strong {
+            color: var(--text, #171c17);
+        }
+
+        .legal-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 28px;
+            align-items: start;
+        }
+
+        .legal-toc {
+            position: sticky;
+            top: 104px;
+            background: var(--surface, #ffffff);
+            border: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+            border-radius: 24px;
+            padding: 24px;
+        }
+
+        .legal-toc-title {
+            font-family: "Manrope", sans-serif;
+            font-size: 13px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--accent, #467c22);
+            margin-bottom: 14px;
+        }
+
+        .legal-toc nav {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .legal-toc a {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--muted, #69736a);
+            padding: 8px 12px;
+            border-radius: 10px;
+            transition: background 0.2s, color 0.2s;
+        }
+
+        .legal-toc a:hover {
+            background: var(--surface2, #eaf0e6);
+            color: var(--accent, #467c22);
+        }
+
+        .legal-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .legal-card {
+            background: var(--surface, #ffffff);
+            border: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+            border-radius: 24px;
+            padding: 32px;
+            scroll-margin-top: 104px;
+        }
+
+        .legal-card h2 {
+            font-family: "Manrope", sans-serif;
+            font-size: 22px;
+            letter-spacing: -0.5px;
+            margin-bottom: 14px;
+            color: var(--text, #171c17);
+        }
+
+        .legal-card h3 {
+            font-family: "Manrope", sans-serif;
+            font-size: 16px;
+            margin: 20px 0 8px;
+            color: var(--text, #171c17);
+        }
+
+        .legal-card p {
+            font-size: 15px !important;
+            font-weight: 400 !important;
+            line-height: 1.8 !important;
+            color: var(--muted, #69736a);
+            margin-bottom: 14px;
+        }
+
+        .legal-card p:last-child {
+            margin-bottom: 0;
+        }
+
+        .legal-card ul,
+        .legal-card ol {
+            margin: 10px 0 16px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .legal-card li {
+            font-size: 15px;
+            line-height: 1.75;
+            color: var(--muted, #69736a);
+        }
+
+        .legal-card li strong {
+            color: var(--text, #171c17);
+        }
+
+        .legal-card a.inline-link {
+            color: var(--accent, #467c22);
+            font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        .legal-callout {
+            background: var(--surface2, #eaf0e6);
+            border: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+            border-left: 4px solid var(--accent, #467c22);
+            border-radius: 16px;
+            padding: 20px 22px;
+            margin: 16px 0;
+        }
+
+        .legal-callout p {
+            color: var(--text, #171c17) !important;
+            margin-bottom: 0;
+        }
+
+        .legal-highlight-card {
+            border-color: var(--accent, #467c22);
+            background:
+                radial-gradient(ellipse at 95% 10%, rgba(70, 124, 34, 0.08), transparent 45%),
+                var(--surface, #ffffff);
+        }
+
+        .legal-contact-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+            margin-top: 16px;
+        }
+
+        .legal-contact-box {
+            background: var(--surface2, #eaf0e6);
+            border: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+            border-radius: 16px;
+            padding: 16px 18px;
+        }
+
+        .legal-contact-box small {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--muted, #69736a);
+            margin-bottom: 6px;
+        }
+
+        .legal-contact-box strong,
+        .legal-contact-box a {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text, #171c17);
+            overflow-wrap: anywhere;
+        }
+
+        .legal-contact-box a:hover {
+            color: var(--accent, #467c22);
+        }
+
+        @media (max-width: 920px) {
+            .legal-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .legal-toc {
+                position: static;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .legal-card {
+                padding: 22px;
+            }
+
+            .legal-contact-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header class="site-header">
+        <div class="container navbar">
+
+            <a class="brand" id="brand" href="index.html">
+                <img class="brand-logo" src="assets/branding/Logo (2).png" alt="Moyna Enterprise">
+                <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
+            </a>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="index.html">Home</a>
+                <a href="products.html">Products</a>
+                <a href="contact.html">Contact</a>
+                <a href="about.html">About Us</a>
+            </nav>
+
+            <div class="nav-actions">
+                <button class="menu-btn" id="menuBtn" aria-label="Toggle menu">☰</button>
+            </div>
+
+        </div>
+    </header>
+
+    <section class="page-header">
+        <div class="container">
+
+            <div class="eyebrow">Legal &amp; Compliance</div>
+
+            <h1>Terms of Service</h1>
+
+            <p>
+                These Terms of Service govern your access to the MOYNA ENTERPRISE website,
+                product enquiries, purchasing terms, and communications conducted via our
+                official WhatsApp Business API (Meta Business Platform) channel.
+            </p>
+
+            <div class="legal-meta">
+                <span class="legal-badge">Effective Date: <strong>December 6, 2026</strong></span>
+                <span class="legal-badge">Last Updated: <strong>December 6, 2026</strong></span>
+                <span class="legal-badge">Jurisdiction: <strong>India</strong></span>
+            </div>
+
+        </div>
+    </section>
+
+    <section class="section" style="padding-top: 15px;">
+        <div class="container legal-layout">
+
+            <!-- TABLE OF CONTENTS -->
+            <aside class="legal-toc" aria-label="Terms of Service sections">
+                <div class="legal-toc-title">On this page</div>
+                <nav>
+                    <a href="#acceptance">1. Acceptance of Terms</a>
+                    <a href="#products">2. Products &amp; Catalog Information</a>
+                    <a href="#whatsapp-terms">3. WhatsApp Business API Terms</a>
+                    <a href="#enquiries-orders">4. Enquiries, Quotes &amp; Orders</a>
+                    <a href="#warranty">5. Warranty &amp; After-Sales</a>
+                    <a href="#acceptable-use">6. Acceptable Use</a>
+                    <a href="#intellectual-property">7. Intellectual Property</a>
+                    <a href="#third-party">8. Third-Party Platforms</a>
+                    <a href="#liability">9. Disclaimers &amp; Liability</a>
+                    <a href="#termination">10. Suspension &amp; Termination</a>
+                    <a href="#governing-law">11. Governing Law</a>
+                    <a href="#updates">12. Changes to Terms</a>
+                    <a href="#contact">13. Contact Information</a>
+                </nav>
+            </aside>
+
+            <!-- TERMS CONTENT -->
+            <main class="legal-stack">
+
+                <article class="legal-card" id="acceptance">
+                    <h2>1. Acceptance of Terms</h2>
+                    <p>
+                        By accessing or using the <strong>MOYNA ENTERPRISE</strong> website, submitting a product
+                        enquiry, or communicating with us through our official WhatsApp Business Account, you agree
+                        to be bound by these Terms of Service ("Terms") and our
+                        <a class="inline-link" href="privacy.html">Privacy Policy</a>.
+                    </p>
+                    <p>
+                        You confirm that you are at least 18 years of age (or legally authorized to act on behalf
+                        of a business entity) and have the legal capacity to enter into these Terms. If you do not
+                        agree with any part of these Terms, please discontinue use of our website and messaging
+                        services.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="products">
+                    <h2>2. Products &amp; Catalog Information</h2>
+                    <p>
+                        MOYNA ENTERPRISE supplies electric passenger vehicles, commercial/hydraulic electric loaders,
+                        lead-acid and lithium batteries, EV spare parts, and industrial/electrical raw materials.
+                    </p>
+                    <ul>
+                        <li><strong>Informational Display:</strong> Product descriptions, images, colors, and
+                            specifications shown on this website are provided for general reference and enquiry
+                            purposes.</li>
+                        <li><strong>Subject to Availability:</strong> Stock availability, model variants, and technical
+                            specifications may change without prior notice based on manufacturer updates and inventory.
+                        </li>
+                        <li><strong>Permitted Commerce:</strong> All products offered and promoted through our website
+                            and WhatsApp Business channel comply with applicable Indian laws and the <a
+                                class="inline-link" href="https://www.whatsapp.com/legal/commerce-policy/"
+                                target="_blank" rel="noopener noreferrer">WhatsApp Commerce Policy</a>.</li>
+                    </ul>
+                </article>
+
+                <article class="legal-card legal-highlight-card" id="whatsapp-terms">
+                    <div class="eyebrow" style="margin-bottom: 10px;">Meta Business Platform</div>
+                    <h2>3. WhatsApp Business API &amp; Messaging Terms</h2>
+                    <p>
+                        MOYNA ENTERPRISE operates an official WhatsApp Business Account powered by the
+                        <strong>Meta WhatsApp Business Platform (Cloud API)</strong> to assist customers with
+                        product enquiries, quotations, order updates, and after-sales service.
+                    </p>
+                    <ul>
+                        <li><strong>Consent &amp; Opt-In:</strong> By clicking a WhatsApp enquiry link, submitting our
+                            website enquiry form, or messaging our WhatsApp Business number, you consent to receive
+                            responses and service-related notifications from MOYNA ENTERPRISE on WhatsApp. Promotional
+                            messages are sent only where you have explicitly opted in.</li>
+                        <li><strong>Opt-Out at Any Time:</strong> You may opt out of WhatsApp communications at any time
+                            by replying <strong>STOP</strong> or <strong>UNSUBSCRIBE</strong>, or by contacting us via
+                            email or phone.</li>
+                        <li><strong>Human Support Escalation:</strong> Where automated replies or message templates are
+                            used, you can request to speak with a human representative of MOYNA ENTERPRISE at any time
+                            during our business hours.</li>
+                        <li><strong>Platform Policies:</strong> Communications via WhatsApp are also subject to
+                            WhatsApp's <a class="inline-link" href="https://www.whatsapp.com/legal/terms-of-service"
+                                target="_blank" rel="noopener noreferrer">Terms of Service</a> and Meta's <a
+                                class="inline-link" href="https://business.whatsapp.com/policy" target="_blank"
+                                rel="noopener noreferrer">WhatsApp Business Messaging Policy</a>.</li>
+                        <li><strong>Carrier Charges:</strong> MOYNA ENTERPRISE does not charge a fee to message us on
+                            WhatsApp, though your mobile carrier's standard internet or data rates may apply.</li>
+                    </ul>
+                </article>
+
+                <article class="legal-card" id="enquiries-orders">
+                    <h2>4. Enquiries, Quotations &amp; Orders</h2>
+                    <p>
+                        Submitting an enquiry through our website or WhatsApp does not create a binding sales
+                        contract or reserve inventory.
+                    </p>
+                    <ul>
+                        <li><strong>Final Pricing &amp; Taxes:</strong> Confirmed pricing, applicable GST, registration
+                            or delivery charges, and payment terms are provided on a formal quotation or tax invoice
+                            issued by MOYNA ENTERPRISE.</li>
+                        <li><strong>Order Confirmation:</strong> An order is considered confirmed only upon formal
+                            acceptance and receipt of agreed payment or booking terms from MOYNA ENTERPRISE.</li>
+                        <li><strong>Cancellations &amp; Refunds:</strong> Any cancellation, exchange, or refund is
+                            governed by the terms stated on your official invoice and applicable consumer laws.</li>
+                    </ul>
+                </article>
+
+                <article class="legal-card" id="warranty">
+                    <h2>5. Warranty &amp; After-Sales Support</h2>
+                    <p>
+                        Electric vehicles, batteries, and spare parts are covered solely by the specific
+                        manufacturer or dealer warranty stated on your official purchase invoice and warranty card
+                        (for example, stated warranty durations on lead-acid or lithium battery models).
+                    </p>
+                    <p>
+                        Warranty eligibility requires presentation of the original invoice/warranty card and
+                        adherence to standard usage, charging, and maintenance guidelines. Physical damage,
+                        unauthorized modifications, water ingress, or misuse may void warranty coverage.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="acceptable-use">
+                    <h2>6. Acceptable Use &amp; Prohibited Conduct</h2>
+                    <p>When using our website or communicating with us on WhatsApp, you agree not to:</p>
+                    <ul>
+                        <li>Provide false, misleading, or fraudulent contact or business information;</li>
+                        <li>Send spam, unsolicited bulk messages, abusive language, malware, or unlawful content;</li>
+                        <li>Attempt to scrape, reverse-engineer, disrupt, or gain unauthorized access to our website,
+                            servers, or webhook/API infrastructure;</li>
+                        <li>Impersonate MOYNA ENTERPRISE, its staff, or any other individual or organization.</li>
+                    </ul>
+                    <div class="legal-callout">
+                        <p>
+                            <strong>Security Reminder:</strong> Never share sensitive financial details such as full
+                            card numbers, CVV, net-banking passwords, UPI PINs, or OTPs over WhatsApp or our website
+                            form.
+                        </p>
+                    </div>
+                </article>
+
+                <article class="legal-card" id="intellectual-property">
+                    <h2>7. Intellectual Property</h2>
+                    <p>
+                        All original content on this website—including the MOYNA ENTERPRISE name, logo, layout,
+                        design, and written copy—is owned by or licensed to MOYNA ENTERPRISE and protected under
+                        applicable intellectual property laws. You may not copy, reproduce, or commercially exploit
+                        our website content without prior written permission.
+                    </p>
+                    <p>
+                        Third-party manufacturer names, vehicle/battery brand names, and product trademarks displayed
+                        in our catalog belong to their respective owners and are used strictly for product
+                        identification.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="third-party">
+                    <h2>8. Third-Party Services &amp; Links</h2>
+                    <p>
+                        Our website integrates with or links to third-party platforms, including WhatsApp / Meta
+                        Platforms, Inc. We do not control and are not responsible for the availability, outages,
+                        content, or independent policies of third-party services. Your use of WhatsApp or external
+                        websites is governed by their respective terms and privacy policies.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="liability">
+                    <h2>9. Disclaimers &amp; Limitation of Liability</h2>
+                    <p>
+                        Our website and informational catalog are provided on an <strong>"as is"</strong> and
+                        <strong>"as available"</strong> basis without warranties of any kind regarding uninterrupted
+                        access or error-free content.
+                    </p>
+                    <p>
+                        To the maximum extent permitted by applicable Indian law, MOYNA ENTERPRISE shall not be
+                        liable for any indirect, incidental, special, or consequential damages arising from your
+                        use of (or inability to use) our website or third-party messaging platforms. Nothing in
+                        these Terms excludes liability that cannot be lawfully excluded under Indian law.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="termination">
+                    <h2>10. Suspension &amp; Termination</h2>
+                    <p>
+                        We reserve the right to restrict, suspend, or terminate access to our website or WhatsApp
+                        messaging channel—without prior notice—if we reasonably believe a user has violated these
+                        Terms, engaged in spam or abusive behavior, or posed a security or compliance risk.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="governing-law">
+                    <h2>11. Governing Law &amp; Jurisdiction</h2>
+                    <p>
+                        These Terms are governed by and construed in accordance with the laws of <strong>India</strong>.
+                        Any disputes arising out of or relating to these Terms, our website, or our services shall
+                        be subject to the exclusive jurisdiction of the competent courts in
+                        <strong>West Bengal, India</strong>.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="updates">
+                    <h2>12. Changes to These Terms</h2>
+                    <p>
+                        MOYNA ENTERPRISE may revise these Terms from time to time to reflect operational updates,
+                        Meta Business API policy changes, or legal requirements. Updated Terms take effect when
+                        posted on this page with an updated "Last Updated" date. Continued use of our website or
+                        WhatsApp channel after such changes constitutes acceptance of the updated Terms.
+                    </p>
+                </article>
+
+                <article class="legal-card" id="contact">
+                    <h2>13. Contact Information</h2>
+                    <p>
+                        For questions regarding these Terms of Service, product enquiries, or Meta/WhatsApp
+                        communication support, please reach out to us:
+                    </p>
+
+                    <div class="legal-contact-grid">
+                        <div class="legal-contact-box">
+                            <small>Business Entity</small>
+                            <strong>MOYNA ENTERPRISE</strong>
+                        </div>
+
+                        <div class="legal-contact-box">
+                            <small>Email</small>
+                            <a data-email href="mailto:balaramdas585@gmail.com">balaramdas585@gmail.com</a>
+                        </div>
+
+                        <div class="legal-contact-box">
+                            <small>Phone</small>
+                            <strong data-phone>+918250426003</strong>
+                        </div>
+
+                        <div class="legal-contact-box">
+                            <small>WhatsApp Business</small>
+                            <a data-whatsapp href="https://wa.me/+918509612791" target="_blank"
+                                rel="noopener noreferrer">
+                                Message on WhatsApp ↗
+                            </a>
+                        </div>
+
+                        <div class="legal-contact-box" style="grid-column: 1 / -1;">
+                            <small>Business Address</small>
+                            <strong>Moyna, West Bengal, India</strong>
+                        </div>
+                    </div>
+                </article>
+
+            </main>
+        </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="section">
+        <div class="container">
+            <div class="cta">
+                <div>
+                    <div class="eyebrow">Have a question?</div>
+                    <h2>Need clarification on our terms or policies?</h2>
+                    <p>
+                        Contact MOYNA ENTERPRISE directly or review our Privacy Policy and
+                        User Data Deletion instructions.
+                    </p>
+                </div>
+
+                <div class="hero-buttons">
+                    <a href="contact.html" class="btn btn-primary">Contact Us ↗</a>
+                    <a href="privacy.html" class="btn btn-secondary">Privacy Policy</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <div class="container footer-row">
+
+            <a class="brand" href="index.html">
+                <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
+            </a>
+
+            <div class="footer-links">
+                <a href="index.html">Home</a>
+                <a href="products.html">Products</a>
+                <a href="contact.html">Contact</a>
+                <a href="about.html">About Us</a>
+                <a href="privacy.html">Privacy Policy</a>
+                <a href="terms.html">Terms of Service</a>
+            </div>
+
+            <p> All rights reserved © <span id="year"></span> <a href="https://www.saampark.com" target="_blank"
+                    rel="noopener noreferrer"> SRC.</a></p>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
