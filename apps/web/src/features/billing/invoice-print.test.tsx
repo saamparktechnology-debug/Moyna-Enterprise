@@ -82,4 +82,16 @@ describe('the printed invoice', () => {
     await within(dialog).findByText('Customer');
     expect(within(dialog).queryByText('Customer Signature')).not.toBeInTheDocument();
   });
+
+  it('shows the company logo at the top left', async () => {
+    const dialog = await open({
+      type: 'GST',
+      branchGstin: '19ANLPD2676F2ZU',
+      company: { ...company, logoDataUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+    });
+    const logo = await within(dialog).findByAltText('Moyna Enterprise logo', undefined, {
+      timeout: 3000,
+    });
+    expect(logo).toHaveAttribute('src', 'data:image/png;base64,iVBORw0KGgo=');
+  });
 });

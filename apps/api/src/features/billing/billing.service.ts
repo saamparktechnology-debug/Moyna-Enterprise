@@ -58,6 +58,15 @@ import { invoiceNumberAt } from './invoice-number.js';
 import { buildInvoicePdf } from './invoice-pdf.js';
 import type { CalcResult } from './invoice-calc.js';
 
+/** Details as stored: blank rows dropped and each row trimmed, or `null` when nothing is left. */
+function cleanDetails(details: string | undefined): string | null {
+  const rows = (details ?? '')
+    .split(/\r?\n/)
+    .map((row) => row.trim())
+    .filter((row) => row !== '');
+  return rows.length > 0 ? rows.join('\n') : null;
+}
+
 type BodyInput = ReturnType<typeof CreateInvoiceRequestSchema.parse>;
 type LineInput = BodyInput['lines'][number];
 
@@ -488,6 +497,7 @@ export class BillingService {
             ...(line.taxRate === null ? {} : { taxRate: money(line.taxRate) }),
             ...(line.hsnCode === null ? {} : { hsnCode: line.hsnCode }),
             ...(line.serialUnitId ? { serialUnitId: line.serialUnitId } : {}),
+            ...(line.details ? { details: line.details } : {}),
           })),
         },
         { requireHsn: true },
@@ -616,6 +626,7 @@ export class BillingService {
             qty: line.qty,
             unitPrice: money(line.unitPrice),
             discountAmount: money(line.discountAmount),
+            ...(line.details ? { details: line.details } : {}),
             ...(line.serialUnitId ? { serialUnitId: line.serialUnitId } : {}),
           })),
         },
@@ -1074,6 +1085,7 @@ export class BillingService {
         lineNo: index + 1,
         itemId: line.item.id,
         serialUnitId: line.input.serialUnitId ?? null,
+        details: cleanDetails(line.input.details),
         qty: line.input.qty,
         hsnCode: gst ? line.tax.hsnCode : null,
         taxRate: gst ? line.tax.taxRate : null,
@@ -1115,6 +1127,7 @@ export class BillingService {
         amount: money(calc.amount),
         serialUnitId: line.input.serialUnitId ?? null,
         serialNo: line.serialNo,
+        details: cleanDetails(line.input.details),
       };
     });
   }

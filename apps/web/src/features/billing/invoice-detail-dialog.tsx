@@ -1,6 +1,7 @@
 //apps/web/src/features/billing/invoice-detail-dialog.tsx
 import { SimpleTable } from '@/components/data-table/simple-table';
 import { useState } from 'react';
+import { detailRows } from '@erp/contracts';
 import type { Invoice } from '@erp/contracts';
 import { Alert } from '@/components/alert';
 import { FormField, Input } from '@/components/form-field';
@@ -207,6 +208,16 @@ export function InvoiceDetailDialog({
                   cell: (line) => (
                     <>
                       {line.itemCode} · {line.itemName}
+                      {detailRows(line.details).map((row, rowIndex) => (
+                        <span
+                          key={rowIndex}
+                          className="block whitespace-pre-wrap text-xs text-muted-foreground"
+                        >
+                          {row.arrow ? '➢ ' : ''}
+                          {row.text}
+                          {row.qty !== null ? ` × ${row.qty}` : ''}
+                        </span>
+                      ))}
                       {line.serialNo ? (
                         <span className="block text-xs text-muted-foreground">
                           S/N: {line.serialNo}

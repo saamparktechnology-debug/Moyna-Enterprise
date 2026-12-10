@@ -143,60 +143,32 @@ async function signInAs(page: Page, person: Person): Promise<void> {
 // ---------------------------------------------------------------------------------------------------------------------
 
 test.describe('1. signing in', () => {
-  test('a Super Admin password alone does not open a session: a code is asked for first', async () => {
+  test('a Super Admin signs in with username and password alone, with no code asked', async () => {
     const api = await Api.create();
     const first = await api.post('/auth/login', {
       username: superAdmin.username,
       password: superAdmin.password,
     });
     expect(first.status()).toBe(200);
-    expect(first.headers()['set-cookie']).toBeUndefined();
     const body = (await first.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({ otpRequired: true });
-    expect(body).not.toHaveProperty('csrfToken');
-    expect((await api.get('/auth/session')).status()).toBe(401);
-
-    const wrong = await api.post('/auth/login/otp/verify', {
-      challengeId: body['challengeId'],
-      otp: OTP_CODE === '000000' ? '111111' : '000000',
-    });
-    expect(wrong.status()).toBe(401);
-    expect((await api.get('/auth/session')).status()).toBe(401);
-
-    const right = await api.post('/auth/login/otp/verify', {
-      challengeId: body['challengeId'],
-      otp: OTP_CODE,
-    });
-    expect(right.status()).toBe(200);
+    expect(body).not.toHaveProperty('otpRequired');
+    expect(body).toHaveProperty('csrfToken');
     expect((await api.get('/auth/session')).status()).toBe(200);
     await api.dispose();
   });
 
-  test('the Super Admin screen asks for the code, refuses a wrong one, and signs in with the right one', async ({
+  test('the Super Admin screen signs in in one step, and a wrong password is refused', async ({
     page,
   }) => {
     await page.goto('/login');
     await page.getByLabel('Username').fill(superAdmin.username);
+    await page.getByLabel('Password', { exact: true }).fill('not the password at all');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+
     await page.getByLabel('Password', { exact: true }).fill(superAdmin.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-
-    await expect(page.getByRole('heading', { name: 'Check your phone' })).toBeVisible();
-    await expect(page.getByLabel('Sign-in code')).toBeFocused();
-
-    await page.getByLabel('Sign-in code').fill(OTP_CODE === '000000' ? '111111' : '000000');
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
-    await expect(page.getByRole('alert')).toContainText('not correct');
-    await expect(page.getByRole('heading', { name: 'Check your phone' })).toBeVisible();
-
-    // The new-code button waits for the cooldown, and "Back" returns to the password step.
-    await page.getByRole('button', { name: 'Back to sign in' }).click();
-    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-
-    await page.getByLabel('Username').fill(superAdmin.username);
-    await page.getByLabel('Password', { exact: true }).fill(superAdmin.password);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByLabel('Sign-in code').fill(OTP_CODE);
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await expect(page.getByLabel('Sign-in code')).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   });
 

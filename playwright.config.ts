@@ -50,6 +50,9 @@ export default defineConfig({
         SESSION_SECRET:
           process.env['SESSION_SECRET'] ?? 'e2e-only-session-secret-0123456789-abcdefgh',
         // The Super Admin signs in with an SMS code. The tests use a fixed one; the API refuses it in production.
+        // The demo edition: the sign-in buttons work, and only the three demo accounts are created (no sample data).
+        DEMO_MODE: 'true',
+        DEMO_SEED: 'users',
         OTP_FIXED_CODE: process.env['OTP_FIXED_CODE'] ?? '246810',
       },
       reuseExistingServer: !isCi,

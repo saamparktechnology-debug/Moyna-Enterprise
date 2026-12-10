@@ -25,6 +25,25 @@ export const MoneyAmountSchema = z
   .trim()
   .regex(/^\d{1,9}(\.\d{1,2})?$/, 'Enter an amount in rupees, with at most 2 decimals');
 
+/** Rows printed under an item: at most this many, each at most this long. */
+export const MAX_DETAIL_ROWS = 12;
+export const MAX_DETAIL_ROW_LENGTH = 90;
+
+/** One row per line. Empty rows are dropped. A row may end with " | 4" (quantity beside it) and start with ">" (arrow). */
+const DetailsSchema = z
+  .string()
+  .max(1000, 'Use at most 1000 characters')
+  .superRefine((value, context) => {
+    const rows = value.split(/\r?\n/).filter((row) => row.trim() !== '');
+    if (rows.length > MAX_DETAIL_ROWS)
+      context.addIssue({ code: 'custom', message: `Use at most ${MAX_DETAIL_ROWS} rows` });
+    else if (rows.some((row) => row.trim().length > MAX_DETAIL_ROW_LENGTH))
+      context.addIssue({
+        code: 'custom',
+        message: `Keep each row to ${MAX_DETAIL_ROW_LENGTH} characters`,
+      });
+  });
+
 export const InvoiceLineInputSchema = z
   .object({
     itemId: z.uuid('Choose an item'),
@@ -37,6 +56,8 @@ export const InvoiceLineInputSchema = z
     discountAmount: MoneyAmountSchema.default('0.00'),
     /** Required for an item that is tracked by serial number, and only for such an item. */
     serialUnitId: z.uuid().optional(),
+    /** Printed under the item name: colour, motor, battery and so on, one row per line. Optional. */
+    details: DetailsSchema.optional(),
     /**
      * The GST rate for this line on a GST invoice, chosen by the biller. Left out, the item's own rate is the starting
      * point; `null` means none. The type of the invoice, not the product, decides whether GST is charged at all.
@@ -66,6 +87,8 @@ export const DocumentCompanySchema = z.object({
   tagline: z.string().nullable(),
   /** The line printed at the foot of an invoice, such as "Goods once sold will not take back." */
   terms: z.string().nullable(),
+  /** The company logo (a PNG or JPEG data URL, from the company settings) printed at the top left. */
+  logoDataUrl: z.string().nullable().optional(),
 });
 export type DocumentCompany = z.infer<typeof DocumentCompanySchema>;
 
@@ -229,6 +252,8 @@ export const InvoiceLineSchema = z.object({
   amount: z.string(),
   serialUnitId: z.string().nullable(),
   serialNo: z.string().nullable(),
+  /** Printed under the item name, one row per line; `null` when there are none. */
+  details: z.string().nullable().optional(),
   /** What one unit cost, as the viewer may know it: the real cost for a Super Admin, the shown cost for everyone else. */
   unitCost: z.string().nullable().optional(),
   /** Taxable amount less cost for the line, worked out with the same cost. `null` when no cost was recorded. */
@@ -334,3 +359,24 @@ export const InvoiceListQuerySchema = PaginationQuerySchema.extend({
 export type InvoiceListQuery = z.input<typeof InvoiceListQuerySchema>;
 export const InvoiceListResponseSchema = paginatedSchema(InvoiceSummarySchema);
 export type InvoiceListResponse = z.infer<typeof InvoiceListResponseSchema>;
+
+/** The rows of a line's details, ready to print: blanks dropped, a leading ">" kept as an arrow, a trailing " | 4" as a quantity. */
+export interface DetailRow {
+  text: string;
+  arrow: boolean;
+  qty: string | null;
+}
+export function detailRows(details: string | null | undefined): DetailRow[] {
+  return (details ?? '')
+    .split(/\r?\n/)
+    .map((row) => row.trim())
+    .filter((row) => row !== '')
+    .map((row) => {
+      const arrow = row.startsWith('>');
+      const body = (arrow ? row.slice(1) : row).trim();
+      const cut = body.lastIndexOf('|');
+      if (cut > 0 && /^\d{1,4}$/.test(body.slice(cut + 1).trim()))
+        return { text: body.slice(0, cut).trim(), arrow, qty: body.slice(cut + 1).trim() };
+      return { text: body, arrow, qty: null };
+    });
+}

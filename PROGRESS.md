@@ -393,3 +393,14 @@ Specification: `docs/IMPLEMENTATION_PROMPT.md`, Stage 6. This section records on
 ## Next
 
 Reply `Approved` to close modules 4.7 to 4.13, or `Fix` with the failing output. After that, the Stage 4 exit gate: one cross-module journey (purchase and receive, transfer, bill, pay, check stock, outstanding and audit) shown working end to end.
+
+## Demo edition (2026-12-04)
+
+- Super Admin signs in by username and password alone; the SMS-code code is left in place but never used.
+- `DEMO_MODE=true` shows Demo Super Admin / Demo Admin / Demo Staff buttons (`GET /auth/demo`, `POST /auth/demo-login`) and, on first start, creates the demo accounts and loads sample data through the API (`apps/api/src/demo/demo-seed.ts`). `DEMO_SEED=auto|users|off`.
+
+## Language switch (2026-12-06)
+
+- English | বাংলা switch at top right of the sign-in page and the app top bar; choice remembered; all screen text, placeholders and tooltips translate at once. See `docs/LANGUAGES.md`.
+- Bangla dictionary: about 2,700 texts (`apps/web/src/lib/i18n/dictionary/`). Remaining untranslated entries are codes, sample values and printed-invoice labels. `pnpm --filter @erp/web i18n:missing` lists them.
+- Needs a native-speaker read-through of the wording before go-live.

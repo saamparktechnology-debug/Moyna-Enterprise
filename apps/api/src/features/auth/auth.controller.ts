@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
+  DemoStatusSchema,
   LoginResponseSchema,
   OkResponseSchema,
   OtpChallengeResponseSchema,
@@ -21,6 +22,7 @@ import {
   toOpenApiSchema,
 } from '@erp/contracts';
 import type {
+  DemoStatus,
   LoginResponse,
   OkResponse,
   OtpChallengeResponse,
@@ -63,6 +65,30 @@ export class AuthController {
   ): Promise<LoginResponse> {
     const outcome = await this.auth.login(requestInfoFrom(request), body);
     return outcome.kind === 'session' ? this.start(response, outcome.issued) : outcome.challenge;
+  }
+
+  /** Tells the sign-in page whether to show the demo buttons. */
+  @Public()
+  @Get('demo')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ schema: toOpenApiSchema(DemoStatusSchema) })
+  demoStatus(): DemoStatus {
+    return { enabled: this.env.DEMO_MODE };
+  }
+
+  /** Demo edition only (404 otherwise): signs in as the demo Super Admin, Admin or Staff. */
+  @Public()
+  @Post('demo-login')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ schema: toOpenApiSchema(SessionResponseSchema) })
+  async demoLogin(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+    @Body() body: unknown,
+  ): Promise<SessionResponse> {
+    const issued = await this.auth.demoLogin(requestInfoFrom(request), body);
+    return this.start(response, issued);
   }
 
   /** Super Admin only in practice: the code that was sent to the phone after the password was accepted. */

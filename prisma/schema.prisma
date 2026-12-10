@@ -1284,6 +1284,7 @@ model InvoiceLine {
   lineNo Int @default(1) @map("line_no")
   qty Int @map("qty")
   hsnCode String? @map("hsn_code")
+  details String? @map("details")
   taxRate Decimal? @map("tax_rate") @db.Decimal(5, 2)
   amount Decimal @map("amount") @db.Decimal(14, 2)
   unitPrice Decimal @map("unit_price") @db.Decimal(14, 2)

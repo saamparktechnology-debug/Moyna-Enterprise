@@ -108,20 +108,8 @@ describe('loadEnv', () => {
       expect(env.OTP_COUNTRY_CODE).toBe('91');
     });
 
-    it('needs the SMS key and the phone number in production', () => {
-      expect(() => loadEnv(production)).toThrowError(
-        /STARTMESSAGING_API_KEY.*required in production/s,
-      );
-      expect(() => loadEnv({ ...production, STARTMESSAGING_API_KEY: 'k' })).toThrowError(
-        /SUPER_ADMIN_OTP_PHONE/,
-      );
-      expect(
-        loadEnv({
-          ...production,
-          STARTMESSAGING_API_KEY: 'k',
-          SUPER_ADMIN_OTP_PHONE: '+919876543210',
-        }).SUPER_ADMIN_OTP_PHONE,
-      ).toBe('+919876543210');
+    it('does not need the SMS key or the phone number in production, because nobody signs in with a code', () => {
+      expect(() => loadEnv(production)).not.toThrow();
     });
 
     it('refuses a fixed code in production and accepts one elsewhere', () => {
@@ -146,5 +134,27 @@ describe('loadEnv', () => {
           ConfigValidationError,
         );
     });
+  });
+
+  it('keeps the demo edition off unless asked for, and out of production without a second flag', () => {
+    expect(loadEnv(validSource).DEMO_MODE).toBe(false);
+    expect(loadEnv({ ...validSource, DEMO_MODE: 'true' }).DEMO_MODE).toBe(true);
+    expect(() =>
+      loadEnv({
+        ...validSource,
+        NODE_ENV: 'production',
+        KYC_STORAGE_PATH: '/var/lib/my-erp/kyc',
+        DEMO_MODE: 'true',
+      }),
+    ).toThrowError(/DEMO_MODE/);
+    expect(
+      loadEnv({
+        ...validSource,
+        NODE_ENV: 'production',
+        KYC_STORAGE_PATH: '/var/lib/my-erp/kyc',
+        DEMO_MODE: 'true',
+        DEMO_ALLOW_IN_PRODUCTION: 'true',
+      }).DEMO_MODE,
+    ).toBe(true);
   });
 });

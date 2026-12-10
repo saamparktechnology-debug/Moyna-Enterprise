@@ -5,12 +5,12 @@ export const ADMIN_USERNAME = process.env['SEED_SUPER_ADMIN_USERNAME'] ?? 'super
 export const ADMIN_PASSWORD =
   process.env['SEED_SUPER_ADMIN_PASSWORD'] ?? 'e2e-super-admin-passphrase';
 
-/** The fixed one-time code the e2e API server is started with (see playwright.config.ts). */
+/** Kept for the specs that still send a code: the API ignores it in this edition. */
 export const OTP_CODE = process.env['OTP_FIXED_CODE'] ?? '246810';
 
 /**
- * Signs in. A Super Admin is asked for the SMS code after the password, so the code is entered when that screen
- * appears; everybody else is signed in by the password alone. A wrong password stays on the page with its message.
+ * Signs in by username and password: nobody is asked for a code in this edition. Returns once the application is
+ * showing (the account menu is there on every screen size) or a refusal is on the page.
  */
 export async function signIn(
   page: Page,
@@ -21,15 +21,11 @@ export async function signIn(
   await page.getByLabel('Username').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-
-  const codeBox = page.getByLabel('Sign-in code');
-  const inside = page.getByRole('navigation', { name: 'Main navigation' });
-  const refused = page.getByRole('alert');
-  await codeBox.or(inside).or(refused).first().waitFor();
-  if (await codeBox.isVisible()) {
-    await codeBox.fill(OTP_CODE);
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
-  }
+  await page
+    .getByRole('button', { name: 'Account menu' })
+    .or(page.getByRole('alert'))
+    .first()
+    .waitFor();
 }
 
 export async function signInAndWaitForDashboard(page: Page): Promise<void> {

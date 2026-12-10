@@ -6,6 +6,7 @@ import { Breadcrumbs } from '@/components/breadcrumbs';
 import type { Crumb } from '@/components/breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { LanguageSwitch } from '@/lib/i18n/language-switch';
 import { BranchSwitcher } from '@/features/branches/branch-switcher';
 import { NotificationBell } from '@/features/notifications/notification-bell';
 import { SearchBox } from '@/features/search/search-box';
@@ -65,9 +66,9 @@ export function AppTopbar({
             <ToggleIcon />
           </Button>
         </Tooltip>
-        <Breadcrumbs items={crumbsFor(pathname)} className="flex-1" />
+        <Breadcrumbs items={crumbsFor(pathname)} className="min-w-0 flex-1" />
         {wide ? (
-          <div className="w-72 shrink-0 xl:w-80">
+          <div className="w-72 min-w-36 shrink xl:w-80">
             <SearchBox />
           </div>
         ) : null}
@@ -83,6 +84,7 @@ export function AppTopbar({
           </div>
         ) : null}
         <QuickActions />
+        <LanguageSwitch />
         <NotificationBell />
         <UserMenu
           fullName={user.fullName}

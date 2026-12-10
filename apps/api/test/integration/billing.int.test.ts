@@ -380,6 +380,33 @@ describe('billing and invoices', () => {
       expect(late.status).toBe(409);
     });
 
+    it('keeps the details printed under an item, drops blank rows, and carries them to a reissued copy', async () => {
+      const item = await newItem({ tax: '5' });
+      await seedPlain(item.id, w.branchA, 10);
+      const saved = await draft(staffA, [
+        line(item.id, { qty: 1, details: ' Color- ASE BLUE \n\n Motor - 1800W | 1 \n> SN-1' }),
+      ]);
+      expect(saved.lines[0]?.details).toBe('Color- ASE BLUE\nMotor - 1800W | 1\n> SN-1');
+      const blank = await draft(staffA, [line(item.id, { qty: 1, details: '  \n ' })]);
+      expect(blank.lines[0]?.details).toBeNull();
+      const tooMany = await staffA.post(
+        '/invoices',
+        payload([line(item.id, { details: Array(13).fill('row').join('\n') })]),
+      );
+      expect(tooMany.status).toBe(400);
+      const issued = await issue(staffA, saved);
+      expect(issued.status).toBe(200);
+      const pdf = await staffA
+        .get(`/invoices/${saved.id}/pdf`)
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => done(null, Buffer.concat(chunks)));
+        });
+      expect((pdf.body as Buffer).toString('latin1')).toContain('Motor - 1800W');
+    });
+
     it('discards a draft but never an issued invoice', async () => {
       const item = await newItem();
       await seedPlain(item.id, w.branchA, 3);

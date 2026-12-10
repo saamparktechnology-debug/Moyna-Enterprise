@@ -1,6 +1,7 @@
-import type { DocumentCompany } from '@erp/contracts';
+import { DEFAULT_COMPANY_LOGO, type DocumentCompany } from '@erp/contracts';
 import { PAGE_HEIGHT, PAGE_WIDTH, Page, fit, serifWidth, textWidth } from './pdf-kit.js';
 import type { Rgb } from './pdf-kit.js';
+import { parseImage } from './pdf-image.js';
 
 /** The edges of the printed frame: every invoice, credit note and receipt is drawn inside a ruled border. */
 export const FRAME = { left: 24, right: PAGE_WIDTH - 24, bottom: 24, top: PAGE_HEIGHT - 24 };
@@ -71,21 +72,36 @@ export function drawLetterhead(
   page.frame(INNER.left, bottom, INNER.right - INNER.left, top - bottom, 0.8);
   page.styled(250 - serifWidth(label, 11) * 0.4, top - 18, label, 11, 'F2', RED);
   if (company.phone) page.styled(366, top - 18, `Mob-${company.phone}`, 10, 'F2');
+  // The logo sits at the top left and the heading moves right to make room.
+  const logo = parseImage(company.logoDataUrl) ?? parseImage(DEFAULT_COMPANY_LOGO);
+  let headLeft = INNER.left;
+  if (logo) {
+    const boxW = 100;
+    const boxH = 60;
+    const scale = Math.min(boxW / logo.width, boxH / logo.height);
+    const w = logo.width * scale;
+    const h = logo.height * scale;
+    page.image(logo, INNER.left + 6, top - 8 - h - (boxH - h) / 2, w, h);
+    headLeft = INNER.left + 6 + w + 8;
+  }
+  const headRight = INNER.right - 8;
+  const middle = (headLeft + headRight) / 2;
+  const available = headRight - headLeft - 6;
   const name = company.name.toUpperCase();
-  const nameSize = Math.min(38, Math.floor(500 / Math.max(name.length, 1) / 0.7));
-  page.styled((PAGE_WIDTH - serifWidth(name, nameSize)) / 2, top - 60, name, nameSize, 'F3');
+  const nameSize = Math.min(38, Math.floor(available / Math.max(name.length, 1) / 0.7));
+  page.styled(middle - serifWidth(name, nameSize) / 2, top - 60, name, nameSize, 'F3');
   let y = top - 78;
   if (company.proprietor) {
-    const line = `Prop-${company.proprietor}`;
-    page.styled((PAGE_WIDTH - textWidth(line, 11) * 1.08) / 2, y, line, 11, 'F2');
+    const line = fit(`Prop-${company.proprietor}`, available, 11);
+    page.styled(middle - (textWidth(line, 11) * 1.08) / 2, y, line, 11, 'F2');
     y -= 20;
   }
   const number = showGstin ? (gstin ?? company.gstin) : null;
   if (number) {
     const text = `GST IN: ${number}`;
     const width = textWidth(text, 11) * 1.1 + 36;
-    page.roundBox((PAGE_WIDTH - width) / 2, y - 4, width, 18, 6);
-    page.styled((PAGE_WIDTH - textWidth(text, 11) * 1.1) / 2, y + 1, text, 11, 'F2');
+    page.roundBox(middle - width / 2, y - 4, width, 18, 6);
+    page.styled(middle - (textWidth(text, 11) * 1.1) / 2, y + 1, text, 11, 'F2');
     y -= 20;
   }
   if (company.address) {

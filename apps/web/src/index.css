@@ -390,3 +390,10 @@
     overflow: visible !important;
   }
 }
+
+/* Bangla: fonts that carry the Bengali script on Windows, macOS, Android and Linux. */
+html[lang='bn'] {
+  --font-sans:
+    'Noto Sans Bengali', 'Nirmala UI', 'Vrinda', 'Kalpurush', 'Siyam Rupali', ui-sans-serif,
+    system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+}

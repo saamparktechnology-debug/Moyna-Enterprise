@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  DEMO_ACCOUNTS,
+  DemoLoginRequestSchema,
   ChangePasswordRequestSchema,
   LoginRequestSchema,
   ResendLoginOtpRequestSchema,
@@ -94,17 +96,7 @@ export class AuthService {
       throw new UnauthenticatedError(GENERIC_LOGIN_ERROR);
     }
 
-    // A Super Admin is not signed in by the password alone: a code goes to their phone first. The failed-attempt
-    // counter is left as it is until the code is entered, so wrong codes still add up towards a lockout.
-    if (await this.isSuperAdmin(user.id)) {
-      const challenge = await this.otp.start(user, info.ipAddress);
-      await this.audited(info, user.id, (tx) =>
-        this.audit.record(tx, { action: 'LOGIN_OTP_SENT', entityType: 'User', entityId: user.id }),
-      );
-      void this.otp.tidy().catch(() => undefined);
-      return { kind: 'otp', challenge };
-    }
-
+    // Every user, a Super Admin included, is signed in by username and password alone (no SMS code in this edition).
     const issued = await this.audited(info, user.id, async (tx) => {
       await tx.user.update({
         where: { id: user.id },
@@ -114,6 +106,33 @@ export class AuthService {
       return this.issueSession(user, info);
     });
     return { kind: 'session', issued };
+  }
+
+  /** Demo edition only: opens one of the three fixed demo accounts without a password. */
+  async demoLogin(info: RequestInfo, body: unknown): Promise<IssuedSession> {
+    if (!this.env.DEMO_MODE) throw new NotFoundError('Page', 'auth/demo-login');
+    const { role } = DemoLoginRequestSchema.parse(body);
+    await this.assertIpNotThrottled(info.ipAddress);
+    const user = await this.prisma.user.findFirst({
+      where: { username: { equals: DEMO_ACCOUNTS[role].username, mode: 'insensitive' } },
+    });
+    if (!user || user.status !== 'ACTIVE')
+      throw new BusinessRuleError(
+        'The demo accounts are not set up yet. Restart the API with DEMO_MODE=true so it creates them',
+      );
+    return this.audited(info, user.id, async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+      });
+      await this.audit.record(tx, {
+        action: 'LOGIN',
+        entityType: 'User',
+        entityId: user.id,
+        newValue: { method: 'demo' },
+      });
+      return this.issueSession(user, info);
+    });
   }
 
   /** Second step of a Super Admin sign-in: the code that was sent by SMS. */

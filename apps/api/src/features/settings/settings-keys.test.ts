@@ -9,13 +9,15 @@ describe('the app_settings key check in the database', () => {
   it('allows every setting the application defines', () => {
     let latest = '';
     for (const dir of readdirSync(migrations).sort()) {
-      let sql = '';
+      let sql: string;
       try {
         sql = readFileSync(join(migrations, dir, 'migration.sql'), 'utf8');
       } catch {
         continue;
       }
-      const match = /ADD CONSTRAINT "chk_app_settings_key_known" CHECK \(([\s\S]*?)\n?\)\);/.exec(sql);
+      const match = /ADD CONSTRAINT "chk_app_settings_key_known" CHECK \(([\s\S]*?)\n?\)\);/.exec(
+        sql,
+      );
       if (match?.[1]) latest = match[1];
     }
     expect(latest).not.toBe('');

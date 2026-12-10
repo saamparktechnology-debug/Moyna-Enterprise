@@ -91,6 +91,19 @@ export const EnvSchema = z
       .trim()
       .regex(/^\d{6}$/, 'must be exactly 6 digits')
       .optional(),
+    /**
+     * Demo edition: shows "Demo Super Admin / Admin / Staff" buttons on the sign-in page that open those accounts with no
+     * password. Never switch this on for real data. In production it also needs DEMO_ALLOW_IN_PRODUCTION=true.
+     */
+    DEMO_MODE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    DEMO_SEED: z.enum(['auto', 'users', 'off']).default('auto'),
+    DEMO_ALLOW_IN_PRODUCTION: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     EXCHANGE_ADMIN_APPROVAL_LIMIT: z
       .string()
       .trim()
@@ -117,6 +130,13 @@ export const EnvSchema = z
         message: 'SMTP_USER and SMTP_PASSWORD go together',
       });
     if (env.NODE_ENV !== 'production') return;
+    if (env.DEMO_MODE && !env.DEMO_ALLOW_IN_PRODUCTION)
+      context.addIssue({
+        code: 'custom',
+        path: ['DEMO_MODE'],
+        message:
+          'demo mode opens accounts with no password; in production also set DEMO_ALLOW_IN_PRODUCTION=true, and only on a demo system',
+      });
     if (env.MESSAGING_MODE === 'fake')
       context.addIssue({
         code: 'custom',
@@ -129,13 +149,6 @@ export const EnvSchema = z
         path: ['OTP_FIXED_CODE'],
         message: 'a fixed one-time code cannot be used in production',
       });
-    for (const name of ['STARTMESSAGING_API_KEY', 'SUPER_ADMIN_OTP_PHONE'] as const)
-      if (!env[name])
-        context.addIssue({
-          code: 'custom',
-          path: [name],
-          message: 'is required in production: the Super Admin signs in with an SMS code',
-        });
     if (env.STORAGE_DRIVER === 'memory')
       context.addIssue({
         code: 'custom',

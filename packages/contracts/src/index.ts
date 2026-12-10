@@ -34,3 +34,4 @@ export * from './settings.js';
 export * from './assembly.js';
 export * from './agreements.js';
 export * from './messaging.js';
+export * from './default-logo.js';

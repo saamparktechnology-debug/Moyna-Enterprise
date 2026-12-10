@@ -5,15 +5,17 @@ import { useEffect, useId, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useLocation, useNavigate } from 'react-router';
-import { LoginRequestSchema } from '@erp/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { DEMO_ACCOUNTS, DEMO_ROLES, LoginRequestSchema } from '@erp/contracts';
 import { OTP_LENGTH } from '@erp/contracts';
-import type { LoginRequest, OtpChallengeResponse } from '@erp/contracts';
+import type { DemoRole, LoginRequest, OtpChallengeResponse } from '@erp/contracts';
 import heroImage from '@/assets/login-hero.jpg';
 import { Alert } from '@/components/alert';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import { isOtpChallenge } from './auth-api';
+import { LanguageSwitch } from '@/lib/i18n/language-switch';
+import { demoLogin, fetchDemoStatus, isOtpChallenge } from './auth-api';
 import { useAuth } from './auth-provider';
 
 function safeDestination(from: unknown): string {
@@ -245,7 +247,13 @@ function OtpStep({ challenge, onChallenge, onBack }: OtpStepProps) {
 }
 
 export function LoginPage() {
-  const { user, expired, signIn } = useAuth();
+  const { user, expired, signIn, applySession } = useAuth();
+  const demo = useQuery({
+    queryKey: ['demo-status'],
+    queryFn: fetchDemoStatus,
+    staleTime: Infinity,
+  });
+  const [demoBusy, setDemoBusy] = useState<DemoRole | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -295,6 +303,22 @@ export function LoginPage() {
     }
   });
 
+  const openDemo = async (role: DemoRole) => {
+    setServerError(null);
+    setDemoBusy(role);
+    try {
+      applySession(await demoLogin(role));
+      navigate(safeDestination((location.state as { from?: unknown } | null)?.from), {
+        replace: true,
+      });
+    } catch (error) {
+      setDemoBusy(null);
+      setServerError(
+        error instanceof ApiError ? error.message : 'Something went wrong. Try again.',
+      );
+    }
+  };
+
   return (
     <main className="grid min-h-screen bg-(--login-panel) lg:grid-cols-[62.5fr_37.5fr]">
       {/* Hero: shown from the large breakpoint up */}
@@ -323,6 +347,9 @@ export function LoginPage() {
 
       {/* Sign-in */}
       <section className="flex min-h-screen flex-col px-6 pb-14 pt-8 sm:px-12 lg:px-[4.25rem]">
+        <div className="relative z-10 mb-5 flex justify-end">
+          <LanguageSwitch />
+        </div>
         <div className="flex flex-1 items-center justify-center">
           {challenge ? (
             <OtpStep
@@ -434,6 +461,29 @@ export function LoginPage() {
                   )}
                 </Button>
               </form>
+
+              {demo.data?.enabled ? (
+                <section aria-label="Demo access" className="mt-6 border-t pt-5">
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    Demo system: open a ready-made account with one click.
+                  </p>
+                  <div className="grid gap-2">
+                    {DEMO_ROLES.map((role) => (
+                      <Button
+                        key={role}
+                        type="button"
+                        variant="outline"
+                        disabled={demoBusy !== null || isSubmitting}
+                        onClick={() => void openDemo(role)}
+                        className="h-11! w-full justify-between rounded-lg"
+                      >
+                        {demoBusy === role ? 'Opening…' : DEMO_ACCOUNTS[role].label}
+                        <ArrowRight aria-hidden="true" className="size-4" />
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
             </div>
           )}
         </div>

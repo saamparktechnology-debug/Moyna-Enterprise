@@ -1,3 +1,4 @@
+import { detailRows } from '@erp/contracts';
 import type { DocumentCompany, Invoice } from '@erp/contracts';
 import {
   INNER,
@@ -19,6 +20,7 @@ import {
   wrap,
 } from './pdf-kit.js';
 import type { PdfParty } from './pdf-kit.js';
+import { drawBodyProducts } from './product-pdf.js';
 
 export { amountInWords };
 export type { PdfParty };
@@ -103,10 +105,51 @@ function taxRows(invoice: Invoice): TaxRow[] {
 const isVehicle = (line: Invoice['lines'][number]): boolean =>
   /^87(0[1-9]|1[0-6])/.test(line.hsnCode ?? '');
 
-/** The rows one invoice line takes in the description column: its name, then a row each for serial number and discount. */
-const rowsOf = (line: Invoice['lines'][number]): number =>
-  1 + (line.serialNo ? 1 : 0) + (Number(line.discountAmount) > 0 ? 1 : 0);
-const heightOf = (line: Invoice['lines'][number]): number => rowsOf(line) * ROW + 6;
+/** One printed row in the description column of an invoice line. */
+interface BodyRow {
+  text: string;
+  size: number;
+  arrow?: boolean;
+  qty?: string;
+  /** Where the line's own price, amount and quantity go. */
+  main?: 'name';
+  indent?: number;
+}
+
+const DESC_WIDTH = COL.hsn - COL.desc - 8;
+
+/** The rows an invoice line takes in the description column: its name, its details, the serial number, the discount. */
+function rowsFor(line: Invoice['lines'][number]): BodyRow[] {
+  const rows: BodyRow[] = [{ text: line.itemName, size: 10, main: 'name' }];
+  const serial: BodyRow | null = line.serialNo
+    ? { text: `${isVehicle(line) ? 'CH No' : 'S/N'}- ${line.serialNo}`, size: 10 }
+    : null;
+  const details = detailRows(line.details);
+  let placed = false;
+  for (const detail of details) {
+    if (detail.text.toLowerCase() === '@serial') {
+      if (serial) rows.push(serial);
+      placed = true;
+      continue;
+    }
+    const indent = detail.arrow ? 12 : 0;
+    const pieces = wrap(detail.text, DESC_WIDTH - indent, 10, true);
+    (pieces.length > 0 ? pieces : ['']).forEach((piece, index) =>
+      rows.push({
+        text: piece,
+        size: 10,
+        indent,
+        ...(index === 0 && detail.arrow ? { arrow: true } : {}),
+        ...(index === 0 && detail.qty !== null ? { qty: detail.qty } : {}),
+      }),
+    );
+  }
+  if (serial && !placed) rows.push(serial);
+  if (Number(line.discountAmount) > 0)
+    rows.push({ text: `Less discount Rs. ${inr(line.discountAmount)}`, size: 8, indent: 8 });
+  return rows;
+}
+const heightOf = (line: Invoice['lines'][number]): number => rowsFor(line).length * ROW + 6;
 
 function tableHead(page: Page, top: number): void {
   const height = 20;
@@ -201,7 +244,9 @@ export function buildInvoicePdf(
       ruledLine(page, INNER.left + 4, 644, buyerWidth, `Address- ${invoice.customerAddress ?? ''}`);
       const extra = [
         gst && invoice.customerGstin ? `GSTIN- ${invoice.customerGstin}` : null,
-        gst && invoice.placeOfSupply ? `Place of supply: ${invoice.placeOfSupply}` : null,
+        gst && invoice.interState && invoice.placeOfSupply
+          ? `Place of supply: ${invoice.placeOfSupply}`
+          : null,
       ]
         .filter(Boolean)
         .join('    ');
@@ -235,27 +280,40 @@ export function buildInvoicePdf(
     let y = bodyTop - 14;
     const firstNumber = chunks.slice(0, pageIndex).reduce((sum, chunk) => sum + chunk.length, 0);
     rows.forEach((line, index) => {
-      page.text(COL.sl + 6, y, String(firstNumber + index + 1), 10, true);
-      page.text(COL.desc + 4, y, fit(line.itemName, COL.hsn - COL.desc - 8, 10), 10, true);
-      if (gst && line.hsnCode) page.text(COL.hsn + 6, y, line.hsnCode, 10, true);
-      page.text(COL.qty + 22, y, String(line.qty), 10, true);
-      page.right(COL.amount - 6, y, inr(line.unitPrice), 10, true);
-      page.right(COL.end - 5, y, inr(line.taxableAmount), 10, true);
-      if (Number(line.discountAmount) > 0) {
-        y -= ROW;
-        page.text(COL.desc + 12, y, `Less discount Rs. ${inr(line.discountAmount)}`, 8);
-      }
-      if (line.serialNo) {
-        y -= ROW;
+      const body = rowsFor(line);
+      // A line with details shows its own quantity beside the serial number, as on the printed form.
+      const qtyAt =
+        detailRows(line.details).length > 0 && line.serialNo
+          ? body.findIndex((row) => row.text.startsWith('CH No') || row.text.startsWith('S/N'))
+          : 0;
+      body.forEach((row, rowIndex) => {
+        if (rowIndex === 0) {
+          page.text(COL.sl + 6, y, String(firstNumber + index + 1), 10, true);
+          if (gst && line.hsnCode) page.text(COL.hsn + 6, y, line.hsnCode, 10, true);
+          if (line.qty > 1) page.right(COL.amount - 6, y, inr(line.unitPrice), 10, true);
+          page.right(COL.end - 5, y, inr(line.taxableAmount), 10, true);
+        }
+        if (row.arrow) page.arrow(COL.desc + 6, y, 7);
         page.text(
-          COL.desc + 4,
+          COL.desc + 4 + (row.indent ?? 0),
           y,
-          fit(`${isVehicle(line) ? 'CH No' : 'S/N'}- ${line.serialNo}`, COL.hsn - COL.desc - 8, 10),
-          10,
-          true,
+          fit(row.text, DESC_WIDTH - (row.indent ?? 0), row.size),
+          row.size,
+          row.size >= 10,
         );
-      }
-      y -= ROW + 6;
+        const qty = row.qty ?? (rowIndex === Math.max(qtyAt, 0) ? String(line.qty) : undefined);
+        if (qty !== undefined) page.text(COL.qty + 22, y, qty, 10, true);
+        y -= ROW;
+      });
+      y -= 6;
+    });
+
+    // Product pictures in the empty part of the table, under the last item.
+    drawBodyProducts(page, {
+      left: COL.desc + 8,
+      right: COL.amount - 8,
+      top: y - 4,
+      bottom: bodyBottom + 4,
     });
 
     if (isLast) {
@@ -304,12 +362,13 @@ export function buildInvoicePdf(
     } else {
       page.text(INNER.right - 130, BODY_BOTTOM_OTHER - 14, 'Continued on next page', 8);
     }
-    page.text(
-      (PAGE_WIDTH - 60) / 2,
-      FRAME.bottom + 6,
-      `Page ${pageIndex + 1} of ${chunks.length}`,
-      7,
-    );
+    if (chunks.length > 1)
+      page.text(
+        (PAGE_WIDTH - 60) / 2,
+        FRAME.bottom + 6,
+        `Page ${pageIndex + 1} of ${chunks.length}`,
+        7,
+      );
   });
 
   return assemblePdf(pages);

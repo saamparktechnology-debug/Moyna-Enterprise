@@ -1,5 +1,6 @@
 //apps\web\src\features\auth\auth-api.ts
 import {
+  DemoStatusSchema,
   LoginResponseSchema,
   OkResponseSchema,
   OtpChallengeResponseSchema,
@@ -7,6 +8,8 @@ import {
 } from '@erp/contracts';
 import type {
   ChangePasswordRequest,
+  DemoRole,
+  DemoStatus,
   LoginRequest,
   LoginResponse,
   OtpChallengeResponse,
@@ -68,5 +71,21 @@ export async function logout(): Promise<void> {
 export async function changePassword(values: ChangePasswordRequest): Promise<SessionResponse> {
   const session = await api.post('/auth/change-password', values, SessionResponseSchema);
   api.setCsrfToken(session.csrfToken);
+  return session;
+}
+
+/** Demo edition: does this server show the demo sign-in buttons? Any failure means no. */
+export async function fetchDemoStatus(): Promise<DemoStatus> {
+  try {
+    return await api.get('/auth/demo', DemoStatusSchema);
+  } catch {
+    return { enabled: false };
+  }
+}
+
+export async function demoLogin(role: DemoRole): Promise<SessionResponse> {
+  const session = await api.post('/auth/demo-login', { role }, SessionResponseSchema);
+  api.setCsrfToken(session.csrfToken);
+  restoreActiveBranch(session.user);
   return session;
 }

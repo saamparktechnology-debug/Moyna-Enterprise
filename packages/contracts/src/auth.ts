@@ -76,3 +76,19 @@ export type ResetPasswordResponse = z.infer<typeof ResetPasswordResponseSchema>;
 
 export const OkResponseSchema = z.object({ ok: z.literal(true) });
 export type OkResponse = z.infer<typeof OkResponseSchema>;
+
+/** The demo accounts that the "Demo Super Admin / Admin / Staff" buttons open. Only a server started with DEMO_MODE=true allows them. */
+export const DEMO_ROLES = ['SUPER_ADMIN', 'ADMIN', 'STAFF'] as const;
+export type DemoRole = (typeof DEMO_ROLES)[number];
+
+export const DEMO_ACCOUNTS: Record<DemoRole, { username: string; label: string }> = {
+  SUPER_ADMIN: { username: 'demo.superadmin', label: 'Demo Super Admin' },
+  ADMIN: { username: 'demo.admin', label: 'Demo Admin' },
+  STAFF: { username: 'demo.staff', label: 'Demo Staff' },
+};
+
+export const DemoLoginRequestSchema = z.object({ role: z.enum(DEMO_ROLES) });
+export type DemoLoginRequest = z.infer<typeof DemoLoginRequestSchema>;
+
+export const DemoStatusSchema = z.object({ enabled: z.boolean() });
+export type DemoStatus = z.infer<typeof DemoStatusSchema>;

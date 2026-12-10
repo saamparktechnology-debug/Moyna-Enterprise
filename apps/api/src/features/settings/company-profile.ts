@@ -1,4 +1,4 @@
-import type { DocumentCompany } from '@erp/contracts';
+import { COMPANY_LOGO_KEY, type DocumentCompany } from '@erp/contracts';
 import type { TxClient } from '../../common/prisma/scoped-prisma.service.js';
 
 /** The letters an invoice number starts with, until the owner sets their own in the settings. */
@@ -28,6 +28,7 @@ export async function loadCompanyProfile(
     gstin: read('company.gstin'),
     tagline: read('company.tagline'),
     terms: read('company.invoice_terms') ?? DEFAULT_INVOICE_TERMS,
+    logoDataUrl: read(COMPANY_LOGO_KEY),
   };
 }
 

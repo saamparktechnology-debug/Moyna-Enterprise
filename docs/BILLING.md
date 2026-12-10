@@ -126,3 +126,20 @@ The invoice PDF and the invoice dialog's print view follow the business's own pr
 - The biller chooses the kind of invoice. On a GST invoice each line carries a GST rate and an HSN code, starting from the item's own and changed on the bill if needed; the rate must be one of the GST rates. A bill without GST charges no tax whatever the item says.
 - To issue a GST invoice to a buyer **with a GSTIN**, every line needs an HSN code (4 to 8 digits). Without a GSTIN it is optional. A draft can be saved without it. A code that is not in the list yet is added to it.
 - An invoice number is the prefix, a dash and the date and time of issue in India time: `ME-111120261123` is 11 November 2026 at 11:23. The prefix is the setting Company > Invoice number prefix (default ME). If two invoices fall in the same minute the second takes the next free minute. These numbers are unique but not consecutive.
+
+## Details under an item (2026-12-10)
+
+To print an item the way the business's handwritten invoice does (colour, motor, controller, tyres, rim, battery and its serial numbers), each invoice line has an optional **Details** box. One row per line, at most 12 rows and 90 characters a row (1000 characters in all). Blank rows are dropped.
+
+- `Motor - 1800W | 4` shows `4` in the Quantity column beside that row.
+- A row starting with `>` is printed with an arrow, for serial numbers.
+- A row that is just `@serial` marks where the chassis (`CH No-`) or serial (`S/N-`) number of the line goes. Without it, that number comes after the details.
+- Under the name, with the details, the amount is printed on the first row; the line's own quantity sits beside the chassis or serial number. The Rate column is printed only when the quantity is more than one.
+- The details are kept with the invoice (`invoice_lines.details`, migration `20261210000100_invoice_line_details`), copied when an invoice is cancelled and reissued, shown in the invoice dialog and printed in the PDF. They are free text and are not translated.
+- A bullet (•) in the company address (Settings, Company) is printed as a bullet. "Place of supply" is printed under the buyer only for a sale to another state; "Page 1 of 1" is not printed on a one-page invoice.
+
+## Logo and product pictures on the invoice (2026-12-10)
+
+- The company logo (Settings > Company, the same image as the sidebar; PNG or JPEG; until one is set, the Moyna Enterprise EV Showroom logo in `packages/contracts/src/default-logo.ts`) is printed at the top left of the invoice, credit note and receipt, and the company name, proprietor, GSTIN and address move right to make room. With no logo the heading stays as before.
+- Real product photos are printed faintly (70% visibility) in the empty part of the item table, under the last item, and above the signatures in the print view. Put .png or .jpg photos (up to four, in file-name order, ideally under 150 KB on a white or transparent background) in `apps/api/assets/products/` for the PDF and `apps/web/src/assets/products/` for the print view. With no photos there, nothing is printed.
+- The PDF builder embeds the logo itself (`pdf-image.ts`; JPEG as is, PNG decoded and shrunk to at most 320 px, transparency kept). A logo it cannot read is skipped and the document is still made.

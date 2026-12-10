@@ -1,6 +1,10 @@
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { DocumentCompany, Invoice } from '@erp/contracts';
 import { amountInWords, buildInvoicePdf } from './invoice-pdf.js';
+import { parseImage } from './pdf-image.js';
+import { Page } from './pdf-kit.js';
+import { drawBodyProducts, loadProductPhotos } from './product-pdf.js';
 
 const base: Invoice = {
   id: 'i-1',
@@ -246,5 +250,119 @@ describe('the invoice PDF', () => {
     expect(pdf.indexOf('Total Invoice RS.')).toBeGreaterThan(pdf.indexOf('Item 99'));
     expect(pdf.match(/Total Invoice RS\./g)).toHaveLength(1);
     expect(pdf.match(/Customer Signature/g)).toHaveLength(1);
+  });
+
+  it('prints the details under the item as on the printed form, with quantities, arrows and the serial number in place', () => {
+    const line = {
+      ...base.lines[0]!,
+      qty: 1,
+      unitPrice: '150476.19',
+      taxableAmount: '150476.19',
+      serialNo: 'M4UBKBEL26D009324',
+      hsnCode: '8703',
+      details:
+        'Color- ASE BLUE\nMotor - 1800W | 1\nTayar-500-12 ARL | 4\n@serial\nBattery- EASTMEN 140AH\n> 266GG6ECEMKS86678',
+    };
+    const body = text({ ...base, lines: [line] });
+    for (const expected of [
+      'Color- ASE BLUE',
+      'Motor - 1800W',
+      'Tayar-500-12 ARL',
+      'CH No- M4UBKBEL26D009324',
+      'Battery- EASTMEN 140AH',
+      '266GG6ECEMKS86678',
+    ])
+      expect(body).toContain(inPdf(expected));
+    // The chassis number comes where @serial was put, before the battery rows.
+    expect(body.indexOf('CH No- M4UBKBEL26D009324')).toBeLessThan(body.indexOf('Battery- EASTMEN'));
+    // The arrow is drawn as a filled shape and "@serial" itself is never printed.
+    expect(body).toContain(' f\n');
+    expect(body).not.toContain('@serial');
+    // A single unit leaves the Rate column empty: the amount appears once, not twice.
+    expect(body.split('1,50,476.19').length - 1).toBe(1);
+  });
+
+  it('keeps one-unit lines without details exactly as before, serial number under the name', () => {
+    const line = { ...base.lines[0]!, qty: 1, serialNo: 'SN-1', hsnCode: '8501' };
+    const body = text({ ...base, lines: [line] });
+    expect(body).toContain('S/N- SN-1');
+  });
+
+  it('writes a bullet in the address as the PDF bullet character', () => {
+    const pdf = buildInvoicePdf(base, { ...company, address: 'Moyna\u2022Purba Medinipur' });
+    expect(pdf.toString('latin1')).toContain('Moyna\\225Purba Medinipur');
+  });
+
+  // A 2x2 PNG with one transparent pixel, as a data URL.
+  const pngLogo = (): string => {
+    const crcTable = Array.from({ length: 256 }, (_, n) => {
+      let c = n;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      return c >>> 0;
+    });
+    const crc = (buf: Buffer): number => {
+      let c = 0xffffffff;
+      for (const b of buf) c = (crcTable[(c ^ b) & 0xff] ?? 0) ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const chunk = (name: string, body: Buffer): Buffer => {
+      const head = Buffer.alloc(4);
+      head.writeUInt32BE(body.length);
+      const tail = Buffer.alloc(4);
+      tail.writeUInt32BE(crc(Buffer.concat([Buffer.from(name), body])));
+      return Buffer.concat([head, Buffer.from(name), body, tail]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(2, 0);
+    ihdr.writeUInt32BE(2, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 6;
+    const scanlines = Buffer.from([
+      0, 200, 30, 30, 255, 30, 30, 200, 255, 0, 30, 200, 30, 255, 0, 0, 0, 0,
+    ]);
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk('IHDR', ihdr),
+      chunk('IDAT', deflateSync(scanlines)),
+      chunk('IEND', Buffer.alloc(0)),
+    ]);
+    return `data:image/png;base64,${png.toString('base64')}`;
+  };
+
+  it('prints the Moyna logo when the company has none of its own, and no product photos when there are none', () => {
+    const body = buildInvoicePdf(base, company).toString('latin1');
+    expect(body).toContain('/Subtype /Image');
+    expect(loadProductPhotos('/nonexistent-folder/')).toEqual([]);
+    expect(body).not.toContain('/GS70 gs');
+  });
+
+  it('draws product photos at 70% opacity in the empty part of the table', () => {
+    const photo = parseImage(pngLogo());
+    expect(photo).not.toBeNull();
+    const page = new Page();
+    drawBodyProducts(page, { left: 100, right: 400, top: 500, bottom: 230 }, [photo!, photo!]);
+    expect(page.content().match(/\/GS70 gs/g)).toHaveLength(2);
+    expect(page.opacities.has(70)).toBe(true);
+    const small = new Page();
+    drawBodyProducts(small, { left: 100, right: 400, top: 260, bottom: 230 }, [photo!]);
+    expect(small.content()).toBe('');
+  });
+
+  it('puts the company logo in the PDF as an image, with the heading moved right of it', () => {
+    const withLogo = buildInvoicePdf(base, { ...company, logoDataUrl: pngLogo() }).toString(
+      'latin1',
+    );
+    expect(withLogo).toContain('/Width 2 /Height 2');
+    expect(withLogo).toContain('/Im0 Do');
+    // The company name starts to the right of the logo, not at the left edge.
+    const nameX = Number(/BT \/F3 \d+ Tf ([\d.]+) /.exec(withLogo)?.[1]);
+    expect(nameX).toBeGreaterThan(100);
+  });
+
+  it('ignores a logo it cannot read, and the invoice is still made', () => {
+    const pdf = buildInvoicePdf(base, { ...company, logoDataUrl: 'data:image/png;base64,AAAA' });
+    expect(pdf.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
+    // The unreadable logo is replaced by the default one, so the picture is still there.
+    expect(pdf.toString('latin1')).toContain('/Subtype /Image');
   });
 });

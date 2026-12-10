@@ -53,6 +53,7 @@ export function toLineDto(
     amount: money(line.amount),
     serialUnitId: line.serialUnitId,
     serialNo: line.serialUnit?.serialNo ?? null,
+    details: line.details,
     unitCost: cost === null ? null : money(cost),
     profit: profit === null ? null : money(profit),
   };

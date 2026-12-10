@@ -1,3 +1,5 @@
+import type { PdfImage } from './pdf-image.js';
+
 export interface PdfParty {
   name: string;
   address: string | null;
@@ -88,10 +90,12 @@ export function textWidth(text: string, size: number): number {
 /** Keeps text in the standard Western character set the PDF font supports, and escapes what PDF treats specially. */
 function clean(text: string): string {
   return text
-    .replace(/[^\x20-\x7e]/g, '?')
+    .replace(/\u2022/g, '\ue000')
+    .replace(/[^\x20-\x7e\ue000]/g, '?')
     .replace(/\\/g, '\\\\')
     .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)');
+    .replace(/\)/g, '\\)')
+    .replace(/\ue000/g, '\\225');
 }
 
 export function fit(text: string, maxWidth: number, size: number): string {
@@ -143,6 +147,30 @@ export function serifWidth(text: string, size: number): number {
 
 export class Page {
   private readonly commands: string[] = [];
+  /** The pictures drawn on this page, in the order they were first used. */
+  readonly images: PdfImage[] = [];
+  /** The opacities (in percent) used on this page. */
+  readonly opacities = new Set<number>();
+  /** Any PDF drawing operators, for shapes the other methods do not cover. */
+  raw(commands: string): void {
+    this.commands.push(commands);
+  }
+  /** Runs `draw` with everything it paints at the given opacity (0 to 1), for example 0.7 for 70% visibility. */
+  withOpacity(alpha: number, draw: () => void): void {
+    const percent = Math.round(alpha * 100);
+    this.opacities.add(percent);
+    this.commands.push(`q /GS${percent} gs`);
+    draw();
+    this.commands.push('Q');
+  }
+  /** A picture in the box whose bottom left is (x, y), `w` wide and `h` high. */
+  image(picture: PdfImage, x: number, y: number, w: number, h: number): void {
+    let index = this.images.indexOf(picture);
+    if (index < 0) index = this.images.push(picture) - 1;
+    this.commands.push(
+      `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im${index} Do Q`,
+    );
+  }
   /** Text in a chosen font (F1 Helvetica, F2 Helvetica Bold, F3 Times Bold) and colour. */
   styled(x: number, y: number, value: string, size: number, font: PdfFont, rgb?: Rgb): void {
     const colour = rgb ? `${rgb[0]} ${rgb[1]} ${rgb[2]} rg ` : '';
@@ -158,6 +186,12 @@ export class Page {
         `${x + w} ${y + h - r} l ${x + w} ${y + h - r + k} ${x + w - r + k} ${y + h} ${x + w - r} ${y + h} c ` +
         `${x + r} ${y + h} l ${x + r - k} ${y + h} ${x} ${y + h - r + k} ${x} ${y + h - r} c ` +
         `${x} ${y + r} l ${x} ${y + r - k} ${x + r - k} ${y} ${x + r} ${y} c S`,
+    );
+  }
+  /** A small filled arrow head pointing right, the bullet in front of a serial number. `size` is its height. */
+  arrow(x: number, y: number, size = 7): void {
+    this.commands.push(
+      `0 g ${x.toFixed(2)} ${y.toFixed(2)} m ${(x + size * 1.1).toFixed(2)} ${(y + size / 2).toFixed(2)} l ${x.toFixed(2)} ${(y + size).toFixed(2)} l ${(x + size * 0.3).toFixed(2)} ${(y + size / 2).toFixed(2)} l h f`,
     );
   }
   /** A box with a line of a chosen width. */
@@ -215,14 +249,47 @@ export function assemblePdf(pages: Page[]): Buffer {
   objects.push(
     '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>',
   );
+  const allImages: PdfImage[] = [];
+  const percents = [...new Set(pages.flatMap((page) => [...page.opacities]))].sort((a, b) => a - b);
+  for (const page of pages)
+    for (const picture of page.images) if (!allImages.includes(picture)) allImages.push(picture);
+  // After the pages come the opacity states, then each picture (and its transparency, when it has some).
+  const firstExtra = 6 + pages.length * 2;
+  const stateNumber = (percent: number): number => firstExtra + percents.indexOf(percent);
+  const pictureNumbers: number[] = [];
+  let next = firstExtra + percents.length;
+  for (const picture of allImages) {
+    pictureNumbers.push(next);
+    next += picture.alpha ? 2 : 1;
+  }
   pages.forEach((page, index) => {
     const content = page.content();
+    const states = [...page.opacities].map((p) => `/GS${p} ${stateNumber(p)} 0 R`).join(' ');
+    const pictures = page.images
+      .map((picture, at) => `/Im${at} ${pictureNumbers[allImages.indexOf(picture)]} 0 R`)
+      .join(' ');
+    const extra =
+      (states ? ` /ExtGState << ${states} >>` : '') +
+      (pictures ? ` /XObject << ${pictures} >>` : '');
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${7 + index * 2} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>${extra} >> /Contents ${7 + index * 2} 0 R >>`,
     );
     objects.push(
       `<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`,
     );
+  });
+  for (const percent of percents)
+    objects.push(`<< /Type /ExtGState /ca ${percent / 100} /CA ${percent / 100} >>`);
+  allImages.forEach((picture, at) => {
+    const mask = picture.alpha ? ` /SMask ${(pictureNumbers[at] ?? 0) + 1} 0 R` : '';
+    const stream = (data: Buffer): string => data.toString('latin1');
+    objects.push(
+      `<< /Type /XObject /Subtype /Image /Width ${picture.width} /Height ${picture.height} /ColorSpace /${picture.colourSpace} /BitsPerComponent 8 /Filter /${picture.filter}${mask} /Length ${picture.data.length} >>\nstream\n${stream(picture.data)}\nendstream`,
+    );
+    if (picture.alpha)
+      objects.push(
+        `<< /Type /XObject /Subtype /Image /Width ${picture.width} /Height ${picture.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${picture.alpha.length} >>\nstream\n${stream(picture.alpha)}\nendstream`,
+      );
   });
 
   let file = '%PDF-1.4\n';

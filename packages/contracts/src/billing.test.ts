@@ -3,6 +3,7 @@ import {
   CancelInvoiceRequestSchema,
   CreateInvoiceRequestSchema,
   DISCOUNT_STAFF_LIMIT_PERCENT,
+  detailRows,
   InvoiceLineInputSchema,
   InvoiceListQuerySchema,
   IssueInvoiceRequestSchema,
@@ -139,5 +140,37 @@ describe('the invoice list query', () => {
     expect(bad({ customerId: 'nope' })).toBe(false);
     expect(bad({ from: '2026-13-01' })).toBe(false);
     expect(bad({ from: '2026-01-01', to: '2026-12-31', status: 'ISSUED', type: 'GST' })).toBe(true);
+  });
+});
+
+describe('the details printed under an invoice item', () => {
+  it('splits rows, keeps arrows and reads a trailing quantity', () => {
+    expect(
+      detailRows('Color- ASE BLUE\n\n  Motor - 1800W | 1 \n> 266GG6ECEMKS86678\nRim | x'),
+    ).toEqual([
+      { text: 'Color- ASE BLUE', arrow: false, qty: null },
+      { text: 'Motor - 1800W', arrow: false, qty: '1' },
+      { text: '266GG6ECEMKS86678', arrow: true, qty: null },
+      { text: 'Rim | x', arrow: false, qty: null },
+    ]);
+    expect(detailRows(null)).toEqual([]);
+  });
+
+  it('accepts a line with details and refuses too many rows or a row that is too long', () => {
+    const line = {
+      itemId: '0b8f3d54-2b3a-4a53-8f7e-5d1d7c1f0a11',
+      qty: 1,
+      unitPrice: '100.00',
+    };
+    expect(InvoiceLineInputSchema.safeParse({ ...line, details: 'Color- BLUE | 1' }).success).toBe(
+      true,
+    );
+    expect(
+      InvoiceLineInputSchema.safeParse({ ...line, details: Array(13).fill('a').join('\n') })
+        .success,
+    ).toBe(false);
+    expect(InvoiceLineInputSchema.safeParse({ ...line, details: 'x'.repeat(91) }).success).toBe(
+      false,
+    );
   });
 });

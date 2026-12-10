@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "i18n:extract": "node scripts/i18n-extract.mjs",
+    "i18n:missing": "node scripts/i18n-extract.mjs --missing"
   },
   "dependencies": {
     "@erp/contracts": "workspace:^",

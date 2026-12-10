@@ -15,6 +15,7 @@ import type {
 } from '@erp/contracts';
 import { FormDialog } from '@/components/form-dialog';
 import { FormField, Input } from '@/components/form-field';
+import { Textarea } from '@/components/ui/input';
 import { FormSection } from '@/components/form-section';
 import { Select } from '@/components/select-field';
 import { Button } from '@/components/ui/button';
@@ -46,6 +47,8 @@ interface LineState {
   /** The GST rate and HSN code this line is billed at on a GST invoice. They start as the item's own. */
   taxRate: string;
   hsnCode: string;
+  /** Printed under the item name: colour, motor, battery and so on, one row per line. */
+  details: string;
 }
 
 let nextKey = 1;
@@ -58,6 +61,7 @@ const blankLine = (): LineState => ({
   discount: '',
   taxRate: '',
   hsnCode: '',
+  details: '',
 });
 
 function linesOf(invoice: Invoice | null): LineState[] {
@@ -76,6 +80,7 @@ function linesOf(invoice: Invoice | null): LineState[] {
     discount: line.discountAmount === '0.00' ? '' : line.discountAmount,
     taxRate: line.taxRate ?? '',
     hsnCode: line.hsnCode ?? '',
+    details: line.details ?? '',
   }));
 }
 
@@ -101,6 +106,7 @@ function toRequest(
       unitPrice: line.unitPrice.trim(),
       discountAmount: line.discount.trim() === '' ? '0.00' : line.discount.trim(),
       ...(line.serialUnitId ? { serialUnitId: line.serialUnitId } : {}),
+      ...(line.details.trim() === '' ? {} : { details: line.details }),
       // The type of the invoice decides whether GST is charged, so the rate and HSN code are sent only for GST.
       ...(type === 'GST'
         ? {
@@ -583,6 +589,23 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                   </FormField>
                 </div>
               ) : null}
+              <div className="sm:col-span-6">
+                <FormField
+                  label={`Details for line ${index + 1}`}
+                  error={at('details')}
+                  hint="Optional. Printed under the item name, one row per line. Add | 4 to show a quantity, start a row with > for an arrow, and type @serial where the chassis or serial number should go"
+                >
+                  {(props) => (
+                    <Textarea
+                      {...props}
+                      rows={4}
+                      placeholder={'Color- ASE BLUE\nMotor - 1800W | 1\nTayar-500-12 ARL | 4'}
+                      value={line.details}
+                      onChange={(event) => change(line.key, { details: event.target.value })}
+                    />
+                  )}
+                </FormField>
+              </div>
               {lines.length > 1 ? (
                 <div className="flex items-end">
                   <Button
