@@ -3,147 +3,161 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1.0">
-  <meta name="theme-color" content="#0c100d">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6faf7">
   <title>Products | MOYNA ENTERPRISE</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
+  <div class="aurora-wrap" aria-hidden="true">
+    <div class="aurora-orb aurora-1"></div>
+    <div class="aurora-orb aurora-2"></div>
+    <div class="aurora-orb aurora-3"></div>
+  </div>
+  <div class="grid-bg" aria-hidden="true"></div>
 
+  <!-- Navbar -->
   <header class="site-header">
-    <div class="container navbar">
+    <div class="container">
+      <nav class="navbar navbar-expand-lg glass-nav">
+        <a class="brand-wrap" id="brand" href="index.html">
+          <img class="brand-logo-img" src="assets/branding/Logo (2).png" alt="Moyna Enterprise">
+          <span class="brand-badge-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+          <div>
+            <span class="brand-text-main d-block">MOYNA <span>ENTERPRISE.</span></span>
+            <span class="brand-text-sub">EV &amp; Battery Solutions</span>
+          </div>
+        </a>
 
-      <a class="brand" id="brand" href="index.html">
-        <img class="brand-logo" src="assets/branding/Logo (2).png" alt="Moyna Enterprise">
-        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
-      </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+          <i class="bi bi-list fs-4"></i>
+        </button>
 
-      <nav class="nav-links" id="navLinks">
-        <a href="index.html">Home</a>
-        <a href="products.html" class="active">Products</a>
-        <a href="contact.html">Contact</a>
-        <a href="about.html">About Us</a>
+        <div class="collapse navbar-collapse justify-content-lg-between mt-3 mt-lg-0" id="mainNav">
+          <ul class="navbar-nav mx-lg-auto nav-pill-group">
+            <li class="nav-item"><a class="nav-link" href="index.html">Home</a></li>
+            <li class="nav-item"><a class="nav-link active" href="products.html">Products</a></li>
+            <li class="nav-item"><a class="nav-link" href="contact.html">Contact</a></li>
+            <li class="nav-item"><a class="nav-link" href="about.html">About Us</a></li>
+          </ul>
+          <div class="mt-3 mt-lg-0">
+            <a class="btn-volt btn-volt-sm w-100 w-lg-auto" data-whatsapp target="_blank" rel="noopener noreferrer">
+              <i class="bi bi-whatsapp"></i> WhatsApp Enquiry
+            </a>
+          </div>
+        </div>
       </nav>
-
-      <div class="nav-actions">
-        <!--<button class="icon-btn" id="themeBtn">☀</button>-->
-        <button class="menu-btn" id="menuBtn">☰</button>
-      </div>
-
     </div>
   </header>
 
-  <section class="page-header">
-    <div class="container">
+  <main class="page-main">
 
-      <div class="eyebrow">Our collection</div>
-
-      <h1>Explore our<br>product catalogue.</h1>
-
-      <p>
-        Explore electric vehicles, batteries, spare parts and
-        raw materials available through MOYNA ENTERPRISE.
-        Find the product you're looking for.
-      </p>
-
-    </div>
-  </section>
-
-  <section class="section" style="padding-top:15px">
-    <div class="container">
-
-      <div class="filters" id="productFilters">
-
-        <button class="filter-btn active" data-filter="all">
-          All Products
-        </button>
-
-        <button class="filter-btn" data-filter="vehicles">
-          Vehicles
-        </button>
-
-        <button class="filter-btn" data-filter="batteries">
-          Batteries
-        </button>
-
-        <button class="filter-btn" data-filter="spare">
-          Spare Parts
-        </button>
-
-        <button class="filter-btn" data-filter="raw">
-          Raw Materials
-        </button>
-
+    <!-- HEADER -->
+    <section class="pt-4 pb-4">
+      <div class="container">
+        <div class="eyebrow-pill mb-3">Our collection</div>
+        <h1 class="hero-headline mb-3">
+          Explore our<br>
+          <span class="text-gradient">product catalogue.</span>
+        </h1>
+        <p class="section-desc">
+          Explore electric vehicles, batteries, spare parts and raw materials available through MOYNA ENTERPRISE. Find the product you're looking for.
+        </p>
       </div>
+    </section>
 
-      <input class="search" id="productSearch" type="search"
-        placeholder="⌕ Search products, brands or specifications...">
-
-      <div class="product-grid" id="allProducts"></div>
-
-      <div class="empty" id="productEmpty">
-        No products found. Try another search or category.
-      </div>
-
-    </div>
-  </section>
-
-  <!-- PRODUCT MODAL -->
-
-  <div class="modal" id="productModal" role="dialog" aria-modal="true">
-
-    <div class="modal-box">
-
-      <div class="modal-top">
-        <span class="eyebrow" style="margin:0">PRODUCT DETAILS</span>
-        <button class="modal-close" id="modalClose">×</button>
-      </div>
-
-      <div class="modal-body">
-
-        <div class="modal-image" id="modalImage"></div>
-
-        <div class="modal-content">
-
-          <div class="product-company" id="modalCompany"></div>
-
-          <h2 id="modalTitle"></h2>
-
-          <p id="modalDescription"></p>
-
-          <div class="modal-specs" id="modalSpecs"></div>
-
-          <button class="btn btn-primary" id="modalBook">
-            Enquire on WhatsApp ↗
-          </button>
-
+    <!-- FILTERS, SEARCH & CATALOG GRID -->
+    <section class="pb-5">
+      <div class="container">
+        <div class="glass-card p-3 p-md-4 mb-4">
+          <div class="row g-3 align-items-center justify-content-between">
+            <div class="col-lg-7">
+              <div class="d-flex flex-wrap gap-2" id="productFilters">
+                <button type="button" class="filter-btn active" data-filter="all">All Products</button>
+                <button type="button" class="filter-btn" data-filter="vehicles">Vehicles</button>
+                <button type="button" class="filter-btn" data-filter="batteries">Batteries</button>
+                <button type="button" class="filter-btn" data-filter="spare">Spare Parts</button>
+                <button type="button" class="filter-btn" data-filter="raw">Raw Materials</button>
+              </div>
+            </div>
+            <div class="col-lg-5">
+              <div class="position-relative">
+                <i class="bi bi-search position-absolute top-50 translate-middle-y" style="left:15px; color:#64748b;"></i>
+                <input class="form-control volt-input ps-5" id="productSearch" type="search" placeholder="Search products, brands or specifications...">
+              </div>
+            </div>
+          </div>
+          <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center small" style="border-color:rgba(15,23,42,0.07) !important; color:#475569;">
+            <span id="productCount">Showing all products</span>
+            <span>Click any item for full details or WhatsApp enquiry</span>
+          </div>
         </div>
 
+        <div class="row g-4" id="allProducts"></div>
+
+        <div class="glass-card p-5 text-center mt-4" id="productEmpty" style="display:none;">
+          <i class="bi bi-search fs-1 d-block mb-3" style="color:#64748b;"></i>
+          <h3 class="h5 fw-bold text-dark mb-2">No products found</h3>
+          <p class="small mb-0" style="color:#475569;">No products found. Try another search or category.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PRODUCT DETAILS MODAL -->
+  <div class="volt-modal-backdrop" id="productModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="volt-modal-box p-4 p-md-5">
+      <div class="d-flex align-items-center justify-content-between pb-3 mb-4 border-bottom" style="border-color:rgba(15,23,42,0.09) !important;">
+        <span class="eyebrow-pill">Product Details</span>
+        <button type="button" class="btn-glass px-3 py-1" id="modalClose" aria-label="Close modal">
+          <i class="bi bi-x-lg"></i>
+        </button>
       </div>
 
-    </div>
+      <div class="row g-4 align-items-center">
+        <div class="col-md-6">
+          <div class="modal-img-frame" id="modalImage"></div>
+        </div>
 
+        <div class="col-md-6">
+          <div class="text-uppercase fw-bold small mb-1" id="modalCompany" style="color:#059669; letter-spacing:0.14em;"></div>
+          <h2 class="h3 fw-bold text-dark mb-2" id="modalTitle"></h2>
+          <p class="small mb-4" id="modalDescription" style="color:#475569; line-height:1.7;"></p>
+          <div class="row g-2 mb-4" id="modalSpecs"></div>
+          <button type="button" class="btn-volt w-100" id="modalBook">
+            <i class="bi bi-whatsapp"></i> Enquire on WhatsApp ↗
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <footer class="footer">
-    <div class="container footer-row">
-
-      <a class="brand" href="index.html">
-        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
-      </a>
-
-      <div class="footer-links">
-        <a href="index.html">Home</a>
-        <a href="products.html">Products</a>
-        <a href="contact.html">Contact</a>
-        <a href="about.html">About Us</a>
+  <!-- FOOTER -->
+  <footer class="site-footer mt-5">
+    <div class="container">
+      <div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
+        <a class="brand-text-main" href="index.html">MOYNA <span>ENTERPRISE.</span></a>
+        <div class="d-flex flex-wrap justify-content-center gap-4 small">
+          <a href="index.html">Home</a>
+          <a href="products.html">Products</a>
+          <a href="contact.html">Contact</a>
+          <a href="about.html">About Us</a>
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="terms.html">Terms of Service</a>
+        </div>
+        <p class="small mb-0" style="color:#475569;">
+          All rights reserved © <span id="year"></span>
+          <a href="https://www.saampark.com" target="_blank" rel="noopener noreferrer" class="fw-semibold text-dark">SRC.</a>
+        </p>
       </div>
-
-      <p> All rights reserved © <span id="year"></span> <a href="https://www.saampark.com" target="_blank"> SRC.</a></p>
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="script.js"></script>
 </body>
 

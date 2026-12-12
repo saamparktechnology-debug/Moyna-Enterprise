@@ -1,5 +1,7 @@
 /* =========================================
    MOYNA ENTERPRISE SHARED JAVASCRIPT
+   Preserves all original catalog data & WhatsApp logic
+   Enhanced with kinetic animations & studio stage
 ========================================= */
 
 /* Replace with your actual WhatsApp number */
@@ -10,12 +12,11 @@ const CONTACT_PHONE = "+918250426003";
 const CONTACT_EMAIL = "balaramdas585@gmail.com";
 
 /* =========================================
-   PRODUCT CATALOG.
+   PRODUCT CATALOG
 ========================================= */
 
 const products = [
   /* VEHICLES */
-
   {
     id: 1,
     company: "Sodyco",
@@ -117,7 +118,6 @@ const products = [
   },
 
   /* BATTERIES */
-
   {
     id: 10,
     company: "TUFF BULL",
@@ -168,7 +168,6 @@ const products = [
   },
 
   /* SPARE PARTS — SAMPLE PRODUCTS */
-
   {
     id: 14,
     company: "Moyna Enterprise",
@@ -219,7 +218,6 @@ const products = [
   },
 
   /* RAW MATERIALS — SAMPLE PRODUCTS */
-
   {
     id: 18,
     company: "Moyna Enterprise",
@@ -308,49 +306,52 @@ function productImage(product) {
 }
 
 /* =========================================
-   PRODUCT CARD
+   PRODUCT CARD (BOOTSTRAP + DARK LUXURY)
 ========================================= */
 
 function productCard(product) {
   const specs = [];
-
   if (product.color) specs.push("Color: " + product.color);
   if (product.specs) specs.push("Specs: " + product.specs);
   if (product.warranty) specs.push("Warranty: " + product.warranty);
 
   return `
-    <article class="product-card">
+    <div class="col-md-6 col-lg-4 d-flex">
+      <article class="glass-card spotlight-card tilt-card w-100 d-flex flex-column justify-content-between">
+        <div>
+          <div class="product-img-wrap">
+            <span class="product-tag">${product.category.toUpperCase()}</span>
+            ${productImage(product)}
+          </div>
 
-      <div class="product-image">
-        <span class="product-tag">${product.category.toUpperCase()}</span>
-        ${productImage(product)}
-      </div>
+          <div class="p-4">
+            <div class="text-uppercase fw-bold mb-1" style="font-size:11px; letter-spacing:0.14em; color:#059669;">
+              ${product.company}
+            </div>
 
-      <div class="product-content">
+            <h3 class="h5 fw-bold text-dark mb-2">${product.name}</h3>
 
-        <div class="product-company">${product.company}</div>
+            <p class="small mb-3" style="color:#475569; line-height:1.6;">
+              ${product.description}
+            </p>
 
-        <h3>${product.name}</h3>
-
-        <p class="product-description">${product.description}</p>
-
-        <div class="specs">
-          ${specs.map((s) => `<span class="spec">${s}</span>`).join("")}
-          <span class="spec">${product.type}</span>
+            <div class="d-flex flex-wrap gap-1 mb-2">
+              ${specs.map((s) => `<span class="spec-pill">${s}</span>`).join("")}
+              <span class="spec-pill">${product.type}</span>
+            </div>
+          </div>
         </div>
 
-        <div class="product-buttons">
-          <button class="btn btn-primary btn-small" data-book="${product.id}">
-            Enquire on WhatsApp ↗
+        <div class="px-4 pb-4 pt-2 d-flex align-items-center gap-2 border-top" style="border-color:rgba(15,23,42,0.07) !important;">
+          <button type="button" class="btn-volt btn-volt-sm flex-grow-1" data-book="${product.id}">
+            <i class="bi bi-whatsapp"></i> Enquire ↗
+          </button>
+          <button type="button" class="btn-glass btn-volt-sm" data-detail="${product.id}">
+            Details
           </button>
         </div>
-
-        <button class="details-btn" data-detail="${product.id}">
-          View details ↓
-        </button>
-
-      </div>
-    </article>
+      </article>
+    </div>
   `;
 }
 
@@ -361,25 +362,91 @@ function productCard(product) {
 function bindProductCards(container) {
   container.querySelectorAll("[data-book]").forEach((button) => {
     button.addEventListener("click", () => {
-      const product = products.find(
-        (p) => p.id === Number(button.dataset.book),
-      );
+      const product = products.find((p) => p.id === Number(button.dataset.book));
       if (product) bookProduct(product);
     });
   });
 
   container.querySelectorAll("[data-detail]").forEach((button) => {
     button.addEventListener("click", () => {
-      const product = products.find(
-        (p) => p.id === Number(button.dataset.detail),
-      );
+      const product = products.find((p) => p.id === Number(button.dataset.detail));
       if (product) openProductModal(product);
     });
   });
+
+  attachInteractiveCards();
 }
 
 /* =========================================
-   BEST SELLING PRODUCT
+   INTERACTIVE HERO SHOWROOM STAGE (INDEX)
+========================================= */
+
+const heroSpotlightIds = [1, 3, 2, 13];
+let activeHeroProductId = 1;
+
+function initHeroStage() {
+  const switcher = document.getElementById("heroSwitcher");
+  if (!switcher) return;
+
+  const items = heroSpotlightIds
+    .map((id) => products.find((p) => p.id === id))
+    .filter(Boolean);
+
+  function renderHeroButtons() {
+    switcher.innerHTML = items
+      .map(
+        (item) => `
+      <button type="button" class="switcher-pill ${item.id === activeHeroProductId ? "active" : ""}" data-hero-id="${item.id}">
+        ${item.name.split(" ").slice(0, 2).join(" ")}
+      </button>
+    `
+      )
+      .join("");
+
+    switcher.querySelectorAll("[data-hero-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextId = Number(btn.dataset.heroId);
+        if (nextId === activeHeroProductId) return;
+        activeHeroProductId = nextId;
+        updateHeroStage();
+        renderHeroButtons();
+      });
+    });
+  }
+
+  function updateHeroStage() {
+    const item = products.find((p) => p.id === activeHeroProductId) || items[0];
+    const img = document.getElementById("heroStageImg");
+    const tag = document.getElementById("heroStageTag");
+    const title = document.getElementById("heroStageTitle");
+    const sub = document.getElementById("heroStageSub");
+    const meta1 = document.getElementById("heroStageMeta1");
+    const meta2 = document.getElementById("heroStageMeta2");
+    const enquireBtn = document.getElementById("heroStageEnquire");
+
+    if (!img) return;
+    img.classList.add("fading");
+    setTimeout(() => {
+      img.src = item.image;
+      img.alt = item.name;
+      if (tag) tag.textContent = `${item.company.toUpperCase()} • ${item.type.toUpperCase()}`;
+      if (title) title.textContent = item.name;
+      if (sub) sub.textContent = item.description;
+      if (meta1) meta1.textContent = item.color || item.specs || item.category.toUpperCase();
+      if (meta2) meta2.textContent = item.warranty || item.type;
+      if (enquireBtn) {
+        enquireBtn.onclick = () => bookProduct(item);
+      }
+      img.classList.remove("fading");
+    }, 200);
+  }
+
+  renderHeroButtons();
+  updateHeroStage();
+}
+
+/* =========================================
+   BEST SELLING & FEATURED PRODUCTS
 ========================================= */
 
 function renderBestSelling() {
@@ -387,21 +454,15 @@ function renderBestSelling() {
   if (!container) return;
 
   const bestSelling = products.filter((p) => [1, 3, 10].includes(p.id));
-
   container.innerHTML = bestSelling.map(productCard).join("");
   bindProductCards(container);
 }
-
-/* =========================================
-   FEATURED PRODUCT
-========================================= */
 
 function renderFeatured() {
   const container = document.getElementById("featuredProducts");
   if (!container) return;
 
   const featured = products.filter((p) => [10, 13, 1, 3, 2, 4].includes(p.id));
-
   container.innerHTML = featured.map(productCard).join("");
   bindProductCards(container);
 }
@@ -413,13 +474,14 @@ function renderFeatured() {
 const productContainer = document.getElementById("allProducts");
 const productSearch = document.getElementById("productSearch");
 const productEmpty = document.getElementById("productEmpty");
+const productCount = document.getElementById("productCount");
 
 let activeCategory = "all";
 
 function renderProducts() {
   if (!productContainer) return;
 
-  const query = productSearch.value.trim().toLowerCase();
+  const query = productSearch ? productSearch.value.trim().toLowerCase() : "";
 
   const filtered = products.filter((product) => {
     const categoryMatch =
@@ -434,7 +496,12 @@ function renderProducts() {
   });
 
   productContainer.innerHTML = filtered.map(productCard).join("");
-  productEmpty.style.display = filtered.length ? "none" : "block";
+  if (productEmpty) {
+    productEmpty.style.display = filtered.length ? "none" : "block";
+  }
+  if (productCount) {
+    productCount.textContent = `Showing ${filtered.length} of ${products.length} products`;
+  }
 
   bindProductCards(productContainer);
 }
@@ -457,7 +524,6 @@ if (filterContainer) {
       .forEach((btn) => btn.classList.remove("active"));
 
     button.classList.add("active");
-
     renderProducts();
   });
 }
@@ -477,35 +543,40 @@ function openProductModal(product) {
   document.getElementById("modalDescription").textContent = product.description;
 
   const specs = [];
-
-  if (product.color) specs.push("Color: " + product.color);
-  if (product.specs) specs.push("Specifications: " + product.specs);
-  if (product.warranty) specs.push("Warranty: " + product.warranty);
-  if (product.type) specs.push("Type: " + product.type);
+  if (product.color) specs.push({ k: "Color", v: product.color });
+  if (product.specs) specs.push({ k: "Specifications", v: product.specs });
+  if (product.warranty) specs.push({ k: "Warranty", v: product.warranty });
+  if (product.type) specs.push({ k: "Type", v: product.type });
 
   document.getElementById("modalSpecs").innerHTML = specs
-    .map((s) => `<div class="modal-spec">${s}</div>`)
+    .map(
+      (s) => `
+      <div class="col-6">
+        <div class="p-3 rounded-3" style="background:#f8fbf9; border:1px solid rgba(15,23,42,0.08);">
+          <small class="d-block text-uppercase" style="font-size:10px; letter-spacing:0.12em; color:#475569;">${s.k}</small>
+          <strong class="text-dark small">${s.v}</strong>
+        </div>
+      </div>
+    `
+    )
     .join("");
 
   const button = document.getElementById("modalBook");
-
   button.onclick = () => bookProduct(product);
 
   modal.classList.add("open");
-  document.body.classList.add("modal-open");
+  document.body.classList.add("modal-open-custom");
 }
 
 function closeProductModal() {
   if (!modal) return;
-
   modal.classList.remove("open");
-  document.body.classList.remove("modal-open");
+  document.body.classList.remove("modal-open-custom");
 }
 
 if (modal) {
-  document
-    .getElementById("modalClose")
-    .addEventListener("click", closeProductModal);
+  const closeBtn = document.getElementById("modalClose");
+  if (closeBtn) closeBtn.addEventListener("click", closeProductModal);
 
   modal.addEventListener("click", (event) => {
     if (event.target === modal) closeProductModal();
@@ -515,18 +586,6 @@ if (modal) {
     if (event.key === "Escape") closeProductModal();
   });
 }
-
-/* =========================================
-   CATEGORY LINKS ON HOME
-========================================= */
-
-document.querySelectorAll("[data-category-link]").forEach((link) => {
-  link.addEventListener("click", () => {
-    const category = link.dataset.categoryLink;
-    window.location.href =
-      "products.html?category=" + encodeURIComponent(category);
-  });
-});
 
 /* =========================================
    CONTACT FORM WHATSAPP
@@ -558,59 +617,20 @@ if (enquiryForm) {
 }
 
 /* =========================================
-   NAVIGATION
-========================================= */
-
-const menuBtn = document.getElementById("menuBtn");
-const navLinks = document.getElementById("navLinks");
-
-if (menuBtn && navLinks) {
-  menuBtn.addEventListener("click", () => {
-    navLinks.classList.toggle("open");
-  });
-
-  navLinks.querySelectorAll("a").forEach((link) => {
-    link.addEventListener("click", () => navLinks.classList.remove("open"));
-  });
-}
-
-/* =========================================
-   THEME
-========================================= */
-
-/*const themeBtn = document.getElementById("themeBtn");
-
-function setTheme(isLight) {
-  document.body.classList.toggle("light",isLight);
-  if(themeBtn) themeBtn.textContent = isLight ? "☾" : "☀";
-}
-
-if(themeBtn) {
-  themeBtn.addEventListener("click",() => {
-    setTheme(!document.body.classList.contains("light"));
-  });
-}*/
-
-document.body.classList.add("light");
-
-/* =========================================
-   LOGO
+   LOGO DETECTION
 ========================================= */
 
 const logoContainer = document.getElementById("brand");
 
 if (logoContainer) {
-  const logo = logoContainer.querySelector(".brand-logo");
-
+  const logo = logoContainer.querySelector(".brand-logo-img");
   if (logo) {
     logo.addEventListener("load", () => {
       if (logo.naturalWidth > 0) logoContainer.classList.add("has-logo");
     });
-
     logo.addEventListener("error", () => {
       logoContainer.classList.remove("has-logo");
     });
-
     if (logo.complete && logo.naturalWidth > 0) {
       logoContainer.classList.add("has-logo");
     }
@@ -618,7 +638,68 @@ if (logoContainer) {
 }
 
 /* =========================================
-   CONTACT DETAILS
+   SPOTLIGHT & 3D TILT MICRO-INTERACTIONS
+========================================= */
+
+function attachInteractiveCards() {
+  document.querySelectorAll(".spotlight-card").forEach((card) => {
+    if (card.dataset.boundInteractive) return;
+    card.dataset.boundInteractive = "1";
+
+    card.addEventListener("mousemove", (e) => {
+      const rect = card.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      card.style.setProperty("--mx", `${x}px`);
+      card.style.setProperty("--my", `${y}px`);
+
+      if (card.classList.contains("tilt-card") && window.innerWidth >= 992) {
+        const rx = (y / rect.height - 0.5) * -5;
+        const ry = (x / rect.width - 0.5) * 5;
+        card.style.transform = `perspective(1000px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-3px)`;
+      }
+    });
+
+    card.addEventListener("mouseleave", () => {
+      if (card.classList.contains("tilt-card")) {
+        card.style.transform = "";
+      }
+    });
+  });
+}
+
+/* =========================================
+   SCROLL REVEALS & HEADER ELEVATION
+========================================= */
+
+const revealObserver = new IntersectionObserver(
+  (entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("visible");
+      }
+    });
+  },
+  { threshold: 0.08 }
+);
+
+function initScrollEffects() {
+  document.querySelectorAll(".reveal").forEach((el) => revealObserver.observe(el));
+
+  const header = document.querySelector(".site-header");
+  if (header) {
+    window.addEventListener(
+      "scroll",
+      () => {
+        header.classList.toggle("scrolled", window.scrollY > 24);
+      },
+      { passive: true }
+    );
+  }
+}
+
+/* =========================================
+   CONTACT DETAILS & FOOTER YEAR
 ========================================= */
 
 document.querySelectorAll("[data-phone]").forEach((el) => {
@@ -634,20 +715,19 @@ document.querySelectorAll("[data-whatsapp]").forEach((el) => {
   el.href = whatsappLink("Hello Moyna Enterprise! I would like to enquire.");
 });
 
-/* =========================================
-   FOOTER
-========================================= */
-
 const year = document.getElementById("year");
-
 if (year) year.textContent = new Date().getFullYear();
 
 /* =========================================
    PAGE INITIALIZATION
 ========================================= */
+
+initHeroStage();
 renderBestSelling();
 renderFeatured();
 renderProducts();
+attachInteractiveCards();
+initScrollEffects();
 
 /* =========================================
    PRODUCTS URL CATEGORY
@@ -656,7 +736,6 @@ renderProducts();
 if (productContainer) {
   const params = new URLSearchParams(window.location.search);
   const requestedCategory = params.get("category");
-
   const allowed = ["all", "vehicles", "batteries", "spare", "raw"];
 
   if (requestedCategory && allowed.includes(requestedCategory)) {
@@ -664,40 +743,10 @@ if (productContainer) {
 
     if (filterContainer) {
       filterContainer.querySelectorAll("[data-filter]").forEach((btn) => {
-        btn.classList.toggle(
-          "active",
-          btn.dataset.filter === requestedCategory,
-        );
+        btn.classList.toggle("active", btn.dataset.filter === requestedCategory);
       });
     }
 
     renderProducts();
   }
 }
-/*For off inspect option */
-// (() => {
-//     "use strict";
-
-//     // Disable right-click context menu
-//     document.addEventListener("contextmenu", (event) => {
-//         event.preventDefault();
-//     });
-
-//     // Block common inspection and source-view shortcuts
-//     document.addEventListener("keydown", (event) => {
-//         const key = event.key.toLowerCase();
-
-//         const blocked =
-//             key === "f12" ||
-//             (event.ctrlKey && event.shiftKey && ["i", "j", "c"].includes(key)) ||
-//             (event.ctrlKey && ["u", "s"].includes(key)) ||
-//             (event.metaKey && event.altKey && ["i", "j", "c"].includes(key));
-
-//         if (blocked) {
-//             event.preventDefault();
-//             event.stopPropagation();
-//             return false;
-//         }
-//     }, true);
-
-// })();

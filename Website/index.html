@@ -3,468 +3,611 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1.0">
-  <meta name="theme-color" content="#0c100d">
-  <title>MOYNA ENTERPRISE | EV & Battery Solutions</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6faf7">
+  <title>MOYNA ENTERPRISE | EV &amp; Battery Solutions</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
+  <!-- Ambient Aurora & Kinetic Grid -->
+  <div class="aurora-wrap" aria-hidden="true">
+    <div class="aurora-orb aurora-1"></div>
+    <div class="aurora-orb aurora-2"></div>
+    <div class="aurora-orb aurora-3"></div>
+  </div>
+  <div class="grid-bg" aria-hidden="true"></div>
 
+  <!-- Floating Glassmorphic Navbar -->
   <header class="site-header">
-    <div class="container navbar">
+    <div class="container">
+      <nav class="navbar navbar-expand-lg glass-nav">
+        <a class="brand-wrap" id="brand" href="index.html">
+          <img class="brand-logo-img" src="assets/branding/Logo (2).png" alt="Moyna Enterprise">
+          <span class="brand-badge-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+          <div>
+            <span class="brand-text-main d-block">MOYNA <span>ENTERPRISE.</span></span>
+            <span class="brand-text-sub">EV &amp; Battery Solutions</span>
+          </div>
+        </a>
 
-      <a class="brand" id="brand" href="index.html">
-        <img class="brand-logo" src="assets/branding/Logo (2).png" alt="Moyna Enterprise">
-        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
-      </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+          <i class="bi bi-list fs-4"></i>
+        </button>
 
-      <nav class="nav-links" id="navLinks">
-        <a href="index.html" class="active">Home</a>
-        <a href="products.html">Products</a>
-        <a href="contact.html">Contact</a>
-        <a href="about.html">About Us</a>
+        <div class="collapse navbar-collapse justify-content-lg-between mt-3 mt-lg-0" id="mainNav">
+          <ul class="navbar-nav mx-lg-auto nav-pill-group">
+            <li class="nav-item"><a class="nav-link active" href="index.html">Home</a></li>
+            <li class="nav-item"><a class="nav-link" href="products.html">Products</a></li>
+            <li class="nav-item"><a class="nav-link" href="contact.html">Contact</a></li>
+            <li class="nav-item"><a class="nav-link" href="about.html">About Us</a></li>
+          </ul>
+          <div class="mt-3 mt-lg-0">
+            <a class="btn-volt btn-volt-sm w-100 w-lg-auto" data-whatsapp target="_blank" rel="noopener noreferrer">
+              <i class="bi bi-whatsapp"></i> WhatsApp Enquiry
+            </a>
+          </div>
+        </div>
       </nav>
-
-      <div class="nav-actions">
-        <!-- <button class="icon-btn" id="themeBtn">☀</button>-->
-        <button class="menu-btn" id="menuBtn">☰</button>
-      </div>
-
     </div>
   </header>
 
-  <!-- HERO -->
+  <main class="page-main">
 
-  <section class="hero">
-    <div class="container">
+    <!-- HERO SECTION -->
+    <section class="pt-4 pb-5">
+      <div class="container">
+        <div class="row g-4 g-lg-5 align-items-center">
+          <!-- Left Copy -->
+          <div class="col-lg-5">
+            <div class="eyebrow-pill mb-4">
+              <span class="live-dot"></span>
+              Powering progress. Driving the future.
+            </div>
 
-      <div class="hero-shell">
-        <div class="hero-image" style="background-image:url('assets/branding/photo-1593941707882-a5bba14938c7.avif')">
-        </div>
+            <h1 class="hero-headline mb-4">
+              The power<br>
+              of <span class="text-gradient">electric.</span>
+            </h1>
 
-        <div class="hero-content">
-          <div class="eyebrow">Powering progress. Driving the future.</div>
+            <p class="section-desc mb-4">
+              Discover electric vehicles, batteries, spare parts and essential materials with
+              <strong class="text-dark">MOYNA ENTERPRISE</strong>. Your destination for dependable electric mobility solutions.
+            </p>
 
-          <h1>
-            The power<br>
-            of <span>electric.</span>
-          </h1>
+            <div class="d-flex flex-wrap gap-3 mb-4">
+              <a href="products.html" class="btn-volt">
+                Explore Products <i class="bi bi-arrow-up-right"></i>
+              </a>
+              <a href="about.html" class="btn-glass">
+                Discover Us
+              </a>
+            </div>
 
-          <p>
-            Discover electric vehicles, batteries, spare parts and
-            essential materials with MOYNA ENTERPRISE.
-            Your destination for dependable electric mobility solutions.
-          </p>
-
-          <div class="hero-buttons">
-            <a href="products.html" class="btn btn-primary">Explore Products ↗</a>
-            <a href="about.html" class="btn btn-secondary">Discover Us</a>
+            <!-- Interactive Hero Model Switcher -->
+            <div class="pt-2">
+              <div class="text-uppercase fw-bold mb-2" style="font-size:10.5px; letter-spacing:0.2em; color:#64748b;">
+                Interactive Showroom Preview
+              </div>
+              <div class="d-flex flex-wrap gap-2" id="heroSwitcher"></div>
+            </div>
           </div>
-        </div>
 
-        <div class="hero-bottom">
-          <span><i class="hero-dot"></i> ELECTRIC MOBILITY & ENERGY</span>
-          <span>MOYNA ENTERPRISE</span>
+          <!-- Right Interactive Studio Stage -->
+          <div class="col-lg-7">
+            <div class="glass-card spotlight-card tilt-card p-3">
+              <div class="hero-stage-media">
+                <img id="heroStageImg" src="assets/vehicles/photo1.jpg" alt="MOYNA ENTERPRISE Electric Mobility" class="hero-stage-img">
+                <div class="hero-stage-overlay"></div>
+
+                <div class="position-absolute top-0 start-0 m-3 px-3 py-1 rounded-pill" style="background:rgba(255,255,255,0.92); backdrop-filter:blur(10px); border:1px solid rgba(5,150,105,0.28);">
+                  <span id="heroStageTag" class="fw-bold" style="font-size:10.5px; letter-spacing:0.12em; color:#047857;">ELECTRIC MOBILITY &amp; ENERGY</span>
+                </div>
+
+                <div class="hero-hud">
+                  <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
+                    <div>
+                      <h2 id="heroStageTitle" class="h5 fw-bold text-dark mb-1">Sodyco X Press+ Passenger</h2>
+                      <p id="heroStageSub" class="small mb-0" style="color:#475569;">Electric passenger vehicle for everyday mobility.</p>
+                    </div>
+                    <div class="d-flex align-items-center gap-3 flex-shrink-0">
+                      <div class="text-start text-sm-end">
+                        <span id="heroStageMeta1" class="d-block fw-bold small" style="color:#059669;">Sea Green</span>
+                        <span id="heroStageMeta2" class="d-block" style="font-size:11px; color:#334155;">Passenger EV</span>
+                      </div>
+                      <button type="button" id="heroStageEnquire" class="btn-volt btn-volt-sm">
+                        <i class="bi bi-whatsapp"></i> Enquire
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
+    </section>
 
-    </div>
-  </section>
-
-  <!-- TRUST -->
-
-  <section class="container">
-    <div class="trust-grid">
-
-      <div class="trust-item">
-        <div class="trust-icon">⚡</div>
-        <div>
-          <strong>Electric Mobility</strong>
-          <small>Passenger & cargo solutions</small>
+    <!-- KINETIC MARQUEE -->
+    <div class="marquee-strip my-3">
+      <div class="marquee-track">
+        <div class="d-flex align-items-center">
+          <span class="marquee-item"><i class="bi bi-lightning-charge-fill text-success"></i> Electric Mobility — Passenger &amp; Cargo</span>
+          <span class="marquee-item"><i class="bi bi-battery-charging text-info"></i> Lead Acid &amp; Lithium Battery Solutions</span>
+          <span class="marquee-item"><i class="bi bi-gear-fill text-success"></i> Genuine EV Spare Parts &amp; Controllers</span>
+          <span class="marquee-item"><i class="bi bi-nut-fill text-warning"></i> Industrial &amp; Electrical Raw Materials</span>
+          <span class="marquee-item"><i class="bi bi-whatsapp text-success"></i> Direct WhatsApp Enquiries &amp; Support</span>
         </div>
-      </div>
-
-      <div class="trust-item">
-        <div class="trust-icon">🔋</div>
-        <div>
-          <strong>Battery Solutions</strong>
-          <small>Energy and power products</small>
+        <div class="d-flex align-items-center" aria-hidden="true">
+          <span class="marquee-item"><i class="bi bi-lightning-charge-fill text-success"></i> Electric Mobility — Passenger &amp; Cargo</span>
+          <span class="marquee-item"><i class="bi bi-battery-charging text-info"></i> Lead Acid &amp; Lithium Battery Solutions</span>
+          <span class="marquee-item"><i class="bi bi-gear-fill text-success"></i> Genuine EV Spare Parts &amp; Controllers</span>
+          <span class="marquee-item"><i class="bi bi-nut-fill text-warning"></i> Industrial &amp; Electrical Raw Materials</span>
+          <span class="marquee-item"><i class="bi bi-whatsapp text-success"></i> Direct WhatsApp Enquiries &amp; Support</span>
         </div>
-      </div>
-
-      <div class="trust-item">
-        <div class="trust-icon">⚙️</div>
-        <div>
-          <strong>Spare Parts</strong>
-          <small>EV components and accessories</small>
-        </div>
-      </div>
-
-      <div class="trust-item">
-        <div class="trust-icon">🔩</div>
-        <div>
-          <strong>Raw Materials</strong>
-          <small>Essential industrial materials</small>
-        </div>
-      </div>
-
-    </div>
-  </section>
-
-  <!-- CATEGORIES -->
-
-  <section class="section">
-    <div class="container">
-
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">Explore our range</div>
-          <h2 class="section-title">Top categories</h2>
-          <p class="section-desc">
-            Discover products for electric mobility, energy
-            and industrial requirements.
-          </p>
-        </div>
-      </div>
-
-      <div class="category-grid">
-
-        <div class="category-card">
-          <div class="category-image" style="background-image:url('assets/vehicles/photo1.jpg')">
-          </div>
-          <div class="category-card-content">
-            <h3>Electric Vehicles</h3>
-            <p>Passenger vehicles and utility loaders.</p>
-            <a href="products.html?category=vehicles" class="category-link">
-              Explore vehicles ↗
-            </a>
-          </div>
-        </div>
-
-        <div class="category-card">
-          <div class="category-image" style="background-image:url('assets/batteries/ER_1515.webp')">
-          </div>
-          <div class="category-card-content">
-            <h3>Batteries</h3>
-            <p>Lead acid and lithium energy solutions.</p>
-            <a href="products.html?category=batteries" class="category-link">
-              Explore batteries ↗
-            </a>
-          </div>
-        </div>
-
-        <div class="category-card">
-          <div class="category-image" style="background-image:url('assets/spare-parts/controllers.webp')">
-          </div>
-          <div class="category-card-content">
-            <h3>Spare Parts</h3>
-            <p>EV components and essential parts.</p>
-            <a href="products.html?category=spare" class="category-link">
-              Explore parts ↗
-            </a>
-          </div>
-        </div>
-
-        <div class="category-card">
-          <div class="category-image" style="background-image:url('assets/branding/raw_materiels.avif')">
-          </div>
-          <div class="category-card-content">
-            <h3>Raw Materials</h3>
-            <p>Materials for industrial and electrical needs.</p>
-            <a href="products.html?category=raw" class="category-link">
-              Explore materials ↗
-            </a>
-          </div>
-        </div>
-
       </div>
     </div>
-  </section>
 
-  <!-- BEST SELLING -->
-
-  <section class="section bestsellers">
-    <div class="container">
-
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">Popular choices</div>
-          <h2 class="section-title">Best Selling Products</h2>
-          <p class="section-desc">
-            Explore popular choices from our electric vehicle and battery collection.
-            Contact us to check current availability and pricing.
-          </p>
+    <!-- TRUST PILLARS -->
+    <section class="py-5">
+      <div class="container">
+        <div class="row g-3 g-md-4 reveal">
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card p-4 h-100 d-flex align-items-center gap-3">
+              <div class="icon-box-volt"><i class="bi bi-lightning-charge-fill"></i></div>
+              <div>
+                <strong class="d-block text-dark">Electric Mobility</strong>
+                <small style="color:#475569;">Passenger &amp; cargo solutions</small>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card p-4 h-100 d-flex align-items-center gap-3">
+              <div class="icon-box-volt"><i class="bi bi-battery-charging"></i></div>
+              <div>
+                <strong class="d-block text-dark">Battery Solutions</strong>
+                <small style="color:#475569;">Energy and power products</small>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card p-4 h-100 d-flex align-items-center gap-3">
+              <div class="icon-box-volt"><i class="bi bi-gear-wide-connected"></i></div>
+              <div>
+                <strong class="d-block text-dark">Spare Parts</strong>
+                <small style="color:#475569;">EV components and accessories</small>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card p-4 h-100 d-flex align-items-center gap-3">
+              <div class="icon-box-volt"><i class="bi bi-tools"></i></div>
+              <div>
+                <strong class="d-block text-dark">Raw Materials</strong>
+                <small style="color:#475569;">Essential industrial materials</small>
+              </div>
+            </div>
+          </div>
         </div>
-        <a href="products.html" class="btn btn-secondary">Explore all ↗</a>
       </div>
+    </section>
 
-      <div class="product-grid" id="bestSellingProducts"></div>
-
-    </div>
-  </section>
-
-  <!-- BEST SELLERS -->
-
-  <section class="section bestsellers">
-    <div class="container">
-
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">Customer favourites</div>
-          <h2 class="section-title">Featured products</h2>
-          <p class="section-desc">
-            Explore a selection of products from our collection.
+    <!-- TOP CATEGORIES -->
+    <section class="section-pad">
+      <div class="container">
+        <div class="mb-5 reveal">
+          <div class="eyebrow-pill mb-3">Explore our range</div>
+          <h2 class="section-title mb-2">Top categories</h2>
+          <p class="section-desc mb-0">
+            Discover products for electric mobility, energy and industrial requirements.
           </p>
         </div>
 
-        <a href="products.html" class="btn btn-secondary">
-          View all products ↗
-        </a>
+        <div class="row g-4 reveal">
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card tilt-card h-100 d-flex flex-column">
+              <div class="overflow-hidden">
+                <div class="category-card-img" style="background-image:url('assets/vehicles/photo1.jpg')"></div>
+              </div>
+              <div class="p-4 d-flex flex-column flex-grow-1 justify-content-between">
+                <div>
+                  <h3 class="h5 fw-bold text-dark mb-2">Electric Vehicles</h3>
+                  <p class="small mb-3" style="color:#475569;">Passenger vehicles and utility loaders.</p>
+                </div>
+                <a href="products.html?category=vehicles" class="fw-bold small d-inline-flex align-items-center gap-1" style="color:#059669;">
+                  Explore vehicles <i class="bi bi-arrow-up-right"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card tilt-card h-100 d-flex flex-column">
+              <div class="overflow-hidden">
+                <div class="category-card-img" style="background-image:url('assets/batteries/ER_1515.webp')"></div>
+              </div>
+              <div class="p-4 d-flex flex-column flex-grow-1 justify-content-between">
+                <div>
+                  <h3 class="h5 fw-bold text-dark mb-2">Batteries</h3>
+                  <p class="small mb-3" style="color:#475569;">Lead acid and lithium energy solutions.</p>
+                </div>
+                <a href="products.html?category=batteries" class="fw-bold small d-inline-flex align-items-center gap-1" style="color:#059669;">
+                  Explore batteries <i class="bi bi-arrow-up-right"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card tilt-card h-100 d-flex flex-column">
+              <div class="overflow-hidden">
+                <div class="category-card-img" style="background-image:url('assets/spare-parts/controllers.webp')"></div>
+              </div>
+              <div class="p-4 d-flex flex-column flex-grow-1 justify-content-between">
+                <div>
+                  <h3 class="h5 fw-bold text-dark mb-2">Spare Parts</h3>
+                  <p class="small mb-3" style="color:#475569;">EV components and essential parts.</p>
+                </div>
+                <a href="products.html?category=spare" class="fw-bold small d-inline-flex align-items-center gap-1" style="color:#059669;">
+                  Explore parts <i class="bi bi-arrow-up-right"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-sm-6 col-lg-3">
+            <div class="glass-card spotlight-card tilt-card h-100 d-flex flex-column">
+              <div class="overflow-hidden">
+                <div class="category-card-img" style="background-image:url('assets/branding/raw_materiels.avif')"></div>
+              </div>
+              <div class="p-4 d-flex flex-column flex-grow-1 justify-content-between">
+                <div>
+                  <h3 class="h5 fw-bold text-dark mb-2">Raw Materials</h3>
+                  <p class="small mb-3" style="color:#475569;">Materials for industrial and electrical needs.</p>
+                </div>
+                <a href="products.html?category=raw" class="fw-bold small d-inline-flex align-items-center gap-1" style="color:#059669;">
+                  Explore materials <i class="bi bi-arrow-up-right"></i>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <div class="product-grid" id="featuredProducts"></div>
+    <!-- BEST SELLING PRODUCTS -->
+    <section class="section-pad">
+      <div class="container">
+        <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-5 reveal">
+          <div>
+            <div class="eyebrow-pill mb-3">Popular choices</div>
+            <h2 class="section-title mb-2">Best Selling Products</h2>
+            <p class="section-desc mb-0">
+              Explore popular choices from our electric vehicle and battery collection. Contact us to check current availability and pricing.
+            </p>
+          </div>
+          <a href="products.html" class="btn-glass flex-shrink-0">Explore all <i class="bi bi-arrow-up-right"></i></a>
+        </div>
 
-    </div>
-  </section>
+        <div class="row g-4" id="bestSellingProducts"></div>
+      </div>
+    </section>
 
-  <!-- WHY US -->
+    <!-- FEATURED PRODUCTS -->
+    <section class="section-pad">
+      <div class="container">
+        <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-5 reveal">
+          <div>
+            <div class="eyebrow-pill mb-3">Customer favourites</div>
+            <h2 class="section-title mb-2">Featured products</h2>
+            <p class="section-desc mb-0">Explore a selection of products from our collection.</p>
+          </div>
+          <a href="products.html" class="btn-glass flex-shrink-0">View all products <i class="bi bi-arrow-up-right"></i></a>
+        </div>
 
-  <section class="section">
-    <div class="container">
+        <div class="row g-4" id="featuredProducts"></div>
+      </div>
+    </section>
 
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">Our commitment</div>
+    <!-- WHY MOYNA ENTERPRISE -->
+    <section class="section-pad">
+      <div class="container">
+        <div class="mb-5 reveal">
+          <div class="eyebrow-pill mb-3">Our commitment</div>
           <h2 class="section-title">Why Moyna Enterprise?</h2>
         </div>
+
+        <div class="row g-4 reveal">
+          <div class="col-md-4">
+            <div class="glass-card spotlight-card tilt-card p-4 p-lg-5 h-100">
+              <div class="icon-box-volt mb-4"><i class="bi bi-lightning-charge-fill"></i></div>
+              <h3 class="h4 fw-bold text-dark mb-2">Electric Mobility</h3>
+              <p class="mb-0" style="color:#475569; line-height:1.7;">
+                Explore electric vehicles and mobility products designed for modern transportation needs.
+              </p>
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="glass-card spotlight-card tilt-card p-4 p-lg-5 h-100">
+              <div class="icon-box-volt mb-4"><i class="bi bi-battery-charging"></i></div>
+              <h3 class="h4 fw-bold text-dark mb-2">Power Solutions</h3>
+              <p class="mb-0" style="color:#475569; line-height:1.7;">
+                Discover battery options and energy products for electric applications.
+              </p>
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="glass-card spotlight-card tilt-card p-4 p-lg-5 h-100">
+              <div class="icon-box-volt mb-4"><i class="bi bi-chat-dots-fill"></i></div>
+              <h3 class="h4 fw-bold text-dark mb-2">Direct Enquiries</h3>
+              <p class="mb-0" style="color:#475569; line-height:1.7;">
+                Contact us directly to discuss product availability, specifications and purchase requirements.
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
+    </section>
 
-      <div class="value-grid">
+    <!-- ABOUT PREVIEW -->
+    <section class="section-pad">
+      <div class="container">
+        <div class="glass-card p-4 p-lg-5 reveal">
+          <div class="row g-4 g-lg-5 align-items-center">
+            <div class="col-lg-6">
+              <div class="rounded-4 overflow-hidden border" style="border-color:rgba(15,23,42,0.09) !important; aspect-ratio:16/10;">
+                <img src="assets/branding/photo-1593941707882-a5bba14938c7.avif" alt="MOYNA ENTERPRISE Showroom" class="w-100 h-100 object-fit-cover">
+              </div>
+            </div>
+            <div class="col-lg-6">
+              <div class="eyebrow-pill mb-3">Who we are</div>
+              <h2 class="section-title mb-3">Moving towards a <span class="text-gradient">smarter future.</span></h2>
+              <p style="color:#334155; line-height:1.8;">
+                MOYNA ENTERPRISE brings together electric vehicles, batteries, spare parts and essential materials under one roof. We aim to help customers explore practical mobility and energy solutions for their requirements.
+              </p>
+              <p class="mb-4" style="color:#475569; line-height:1.8;">
+                Whether you are looking for a passenger vehicle, a utility loader or a dependable battery, our team is ready to assist with product information and enquiries.
+              </p>
+              <a href="about.html" class="btn-volt">Know More About Us <i class="bi bi-arrow-up-right"></i></a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-        <div class="value-card">
-          <div class="icon">⚡</div>
-          <h3>Electric Mobility</h3>
-          <p>
-            Explore electric vehicles and mobility products
-            designed for modern transportation needs.
-          </p>
+    <!-- MID CTA -->
+    <section class="py-4">
+      <div class="container">
+        <div class="cta-shell d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-4 reveal">
+          <div>
+            <div class="eyebrow-pill mb-3">Get in touch</div>
+            <h2 class="section-title mb-2">Let's power your business.</h2>
+            <p class="section-desc mb-0">
+              Contact MOYNA ENTERPRISE for product enquiries, availability, specifications and purchasing information.
+            </p>
+          </div>
+          <a href="contact.html" class="btn-volt flex-shrink-0">Contact us <i class="bi bi-arrow-up-right"></i></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- CUSTOMER REVIEWS -->
+    <section class="section-pad">
+      <div class="container">
+        <div class="mb-5 reveal">
+          <div class="eyebrow-pill mb-3">Customer experiences</div>
+          <h2 class="section-title mb-2">What Our Customers Say</h2>
+          <p class="section-desc mb-0">Feedback from customers who have experienced our products and service.</p>
         </div>
 
-        <div class="value-card">
-          <div class="icon">🔋</div>
-          <h3>Power Solutions</h3>
-          <p>
-            Discover battery options and energy products
-            for electric applications.
-          </p>
-        </div>
+        <div class="row g-4 reveal">
+          <div class="col-md-4">
+            <div class="glass-card spotlight-card tilt-card p-4 h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="mb-3" style="color:#d97706; letter-spacing:3px;">★★★★★</div>
+                <p class="mb-4" style="color:#334155; line-height:1.75;">
+                  "I bought an e-rickshaw from Moyna Enterprise. It is useful for my daily work and offers a convenient driving experience. Overall, I am satisfied with the purchase."
+                </p>
+              </div>
+              <div class="pt-3 border-top" style="border-color:rgba(15,23,42,0.08) !important;">
+                <h3 class="h6 fw-bold text-dark mb-0">Prasnata Jana</h3>
+                <small style="color:#059669;">Verified customer</small>
+              </div>
+            </div>
+          </div>
 
-        <div class="value-card">
-          <div class="icon">🤝</div>
-          <h3>Direct Enquiries</h3>
-          <p>
-            Contact us directly to discuss product availability,
-            specifications and purchase requirements.
-          </p>
-        </div>
+          <div class="col-md-4">
+            <div class="glass-card spotlight-card tilt-card p-4 h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="mb-3" style="color:#d97706; letter-spacing:3px;">★★★★★</div>
+                <p class="mb-4" style="color:#334155; line-height:1.75;">
+                  "I purchased an electric scooty from Moyna Enterprise. The buying experience was smooth, and the scooty is comfortable and practical for daily use. Happy with my purchase!"
+                </p>
+              </div>
+              <div class="pt-3 border-top" style="border-color:rgba(15,23,42,0.08) !important;">
+                <h3 class="h6 fw-bold text-dark mb-0">Sk. Mahabub Ali</h3>
+                <small style="color:#059669;">Verified customer</small>
+              </div>
+            </div>
+          </div>
 
+          <div class="col-md-4">
+            <div class="glass-card spotlight-card tilt-card p-4 h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="mb-3" style="color:#d97706; letter-spacing:3px;">★★★★★</div>
+                <p class="mb-4" style="color:#334155; line-height:1.75;">
+                  "I purchased a lithium battery from Moyna Enterprise. The product works well for my requirements, and I am happy with the purchase. Thank you for the support!"
+                </p>
+              </div>
+              <div class="pt-3 border-top" style="border-color:rgba(15,23,42,0.08) !important;">
+                <h3 class="h6 fw-bold text-dark mb-0">Chandan Das</h3>
+                <small style="color:#059669;">Verified customer</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ ACCORDION -->
+    <section class="section-pad">
+      <div class="container">
+        <div class="row g-4 align-items-start">
+          <div class="col-lg-4 reveal">
+            <div class="eyebrow-pill mb-3">Need help?</div>
+            <h2 class="section-title mb-3">Frequently Asked Questions</h2>
+            <p class="section-desc">
+              Find answers to common questions about our products and enquiries.
+            </p>
+          </div>
+          <div class="col-lg-8 reveal">
+            <div class="accordion volt-accordion" id="faqAccordion">
+              <div class="accordion-item">
+                <h3 class="accordion-header">
+                  <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faq1">
+                    What products does MOYNA ENTERPRISE offer?
+                  </button>
+                </h3>
+                <div id="faq1" class="accordion-collapse collapse show" data-bs-parent="#faqAccordion">
+                  <div class="accordion-body">We offer electric vehicles, batteries, spare parts and selected raw materials.</div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h3 class="accordion-header">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq2">
+                    How can I enquire about a product?
+                  </button>
+                </h3>
+                <div id="faq2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                  <div class="accordion-body">You can contact us through our Contact page or WhatsApp for product information and availability.</div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h3 class="accordion-header">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq3">
+                    Do your batteries come with a warranty?
+                  </button>
+                </h3>
+                <div id="faq3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                  <div class="accordion-body">Warranty periods depend on the battery model. Please check the individual product details.</div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h3 class="accordion-header">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq4">
+                    How can I know the price of a product?
+                  </button>
+                </h3>
+                <div id="faq4" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                  <div class="accordion-body">Contact our team with the product name to enquire about current pricing.</div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h3 class="accordion-header">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq5">
+                    Can I get product specifications before purchasing?
+                  </button>
+                </h3>
+                <div id="faq5" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                  <div class="accordion-body">Yes. Contact us to request available product specifications and details.</div>
+                </div>
+              </div>
+
+              <div class="accordion-item">
+                <h3 class="accordion-header">
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq6">
+                    How can I contact MOYNA ENTERPRISE?
+                  </button>
+                </h3>
+                <div id="faq6" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                  <div class="accordion-body">Visit our Contact page for our available contact details and enquiry options.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FINAL ENQUIRY CTA -->
+    <section class="pb-5">
+      <div class="container">
+        <div class="cta-shell d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-4 reveal">
+          <div>
+            <div class="eyebrow-pill mb-3">Let's connect</div>
+            <h2 class="section-title mb-2">Find the right solution for your needs.</h2>
+            <p class="section-desc mb-0">
+              Have questions about electric vehicles, batteries or spare parts? Get in touch with MOYNA ENTERPRISE for assistance.
+            </p>
+          </div>
+          <div class="d-flex flex-wrap gap-3 flex-shrink-0">
+            <a href="contact.html" class="btn-volt">Contact Us <i class="bi bi-arrow-up-right"></i></a>
+            <a href="products.html" class="btn-glass">Browse Products</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PRODUCT DETAILS MODAL (Available on Home too) -->
+  <div class="volt-modal-backdrop" id="productModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="volt-modal-box p-4 p-md-5">
+      <div class="d-flex align-items-center justify-content-between pb-3 mb-4 border-bottom" style="border-color:rgba(15,23,42,0.09) !important;">
+        <span class="eyebrow-pill">Product Details</span>
+        <button type="button" class="btn-glass px-3 py-1" id="modalClose" aria-label="Close modal">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+      <div class="row g-4 align-items-center">
+        <div class="col-md-6">
+          <div class="modal-img-frame" id="modalImage"></div>
+        </div>
+        <div class="col-md-6">
+          <div class="text-uppercase fw-bold small mb-1" id="modalCompany" style="color:#059669; letter-spacing:0.14em;"></div>
+          <h2 class="h3 fw-bold text-dark mb-2" id="modalTitle"></h2>
+          <p class="small mb-4" id="modalDescription" style="color:#475569; line-height:1.7;"></p>
+          <div class="row g-2 mb-4" id="modalSpecs"></div>
+          <button type="button" class="btn-volt w-100" id="modalBook">
+            <i class="bi bi-whatsapp"></i> Enquire on WhatsApp ↗
+          </button>
+        </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <!-- ABOUT MOYNA -->
+  <!-- FOOTER -->
+  <footer class="site-footer mt-5">
+    <div class="container">
+      <div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
+        <a class="brand-text-main" href="index.html">MOYNA <span>ENTERPRISE.</span></a>
 
-  <section class="section about-preview">
-    <div class="container about-preview-grid">
+        <div class="d-flex flex-wrap justify-content-center gap-4 small">
+          <a href="index.html">Home</a>
+          <a href="products.html">Products</a>
+          <a href="contact.html">Contact</a>
+          <a href="about.html">About Us</a>
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="terms.html">Terms of Service</a>
+        </div>
 
-      <div class="about-preview-image"
-        style="background-image:url('assets/branding/photo-1593941707882-a5bba14938c7.avif')">
-      </div>
-
-      <div class="about-preview-content">
-        <div class="eyebrow">Who we are</div>
-        <h2 class="section-title">Moving towards a smarter future.</h2>
-
-        <p>
-          MOYNA ENTERPRISE brings together electric vehicles,
-          batteries, spare parts and essential materials under one roof.
-          We aim to help customers explore practical mobility and
-          energy solutions for their requirements.
+        <p class="small mb-0" style="color:#475569;">
+          All rights reserved © <span id="year"></span>
+          <a href="https://www.saampark.com" target="_blank" rel="noopener noreferrer" class="fw-semibold text-dark">SRC.</a>
         </p>
-
-        <p>
-          Whether you are looking for a passenger vehicle, a utility loader
-          or a dependable battery, our team is ready to assist with
-          product information and enquiries.
-        </p>
-
-        <a href="about_us.html" class="btn btn-primary">Know More About Us ↗</a>
       </div>
-
-    </div>
-  </section>
-  <!-- CTA -->
-
-  <section class="section">
-    <div class="container">
-
-      <div class="cta">
-        <div>
-          <div class="eyebrow">Get in touch</div>
-          <h2>Let's power your business.</h2>
-          <p>
-            Contact MOYNA ENTERPRISE for product enquiries,
-            availability, specifications and purchasing information.
-          </p>
-        </div>
-
-        <a href="contact.html" class="btn btn-primary">
-          Contact us ↗
-        </a>
-      </div>
-
-    </div>
-  </section>
-
-  <!-- CUSTOMER REVIEWS -->
-
-  <section class="section reviews-section">
-    <div class="container">
-
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">Customer experiences</div>
-          <h2 class="section-title">What Our Customers Say</h2>
-          <p class="section-desc">
-            Feedback from customers who have experienced our products and service.
-          </p>
-        </div>
-      </div>
-
-      <div class="review-grid">
-
-        <div class="review-card">
-          <div class="review-stars">★★★★★</div>
-          <p>"I bought an e-rickshaw from Moyna Enterprise.
-            It is useful for my daily work and offers a convenient
-            driving experience. Overall, I am satisfied with the purchase."</p>
-          <h3>Prasnata Jana</h3>
-          <small>Verified customer</small>
-        </div>
-
-        <div class="review-card">
-          <div class="review-stars">★★★★★</div>
-          <p>"I purchased an electric scooty from Moyna Enterprise.
-            The buying experience was smooth, and the scooty is comfortable
-            and practical for daily use. Happy with my purchase!"</p>
-          <h3>Sk. Mahabub Ali</h3>
-          <small>Verified customer</small>
-        </div>
-
-        <div class="review-card">
-          <div class="review-stars">★★★★★</div>
-          <p>"I purchased a lithium battery from Moyna Enterprise.
-            The product works well for my requirements,
-            and I am happy with the purchase. Thank you for the support!"</p>
-          <h3>Chandan Das</h3>
-          <small>Verified customer</small>
-        </div>
-
-      </div>
-    </div>
-  </section>
-
-  <!-- FAQ -->
-
-  <section class="section faq-section">
-    <div class="container">
-
-      <div class="section-head">
-        <div>
-          <div class="eyebrow">Need help?</div>
-          <h2 class="section-title">Frequently Asked Questions</h2>
-          <p class="section-desc">
-            Find answers to common questions about our products and enquiries.
-          </p>
-        </div>
-      </div>
-
-      <div class="faq-list">
-
-        <details class="faq-item">
-          <summary>What products does MOYNA ENTERPRISE offer?</summary>
-          <p>We offer electric vehicles, batteries, spare parts and selected raw materials.</p>
-        </details>
-
-        <details class="faq-item">
-          <summary>How can I enquire about a product?</summary>
-          <p>You can contact us through our Contact page or WhatsApp for product information and availability.</p>
-        </details>
-
-        <details class="faq-item">
-          <summary>Do your batteries come with a warranty?</summary>
-          <p>Warranty periods depend on the battery model. Please check the individual product details.</p>
-        </details>
-
-        <details class="faq-item">
-          <summary>How can I know the price of a product?</summary>
-          <p>Contact our team with the product name to enquire about current pricing.</p>
-        </details>
-
-        <details class="faq-item">
-          <summary>Can I get product specifications before purchasing?</summary>
-          <p>Yes. Contact us to request available product specifications and details.</p>
-        </details>
-
-        <details class="faq-item">
-          <summary>How can I contact MOYNA ENTERPRISE?</summary>
-          <p>Visit our Contact page for our available contact details and enquiry options.</p>
-        </details>
-
-      </div>
-    </div>
-  </section>
-
-  <!-- FINAL ENQUIRY -->
-
-  <section class="section">
-    <div class="container">
-      <div class="cta">
-        <div>
-          <div class="eyebrow">Let's connect</div>
-          <h2>Find the right solution for your needs.</h2>
-          <p>
-            Have questions about electric vehicles, batteries or spare parts?
-            Get in touch with MOYNA ENTERPRISE for assistance.
-          </p>
-        </div>
-
-        <div class="hero-buttons">
-          <a href="contact.html" class="btn btn-primary">Contact Us ↗</a>
-          <a href="products.html" class="btn btn-secondary">Browse Products</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <footer class="footer">
-    <div class="container footer-row">
-
-      <a class="brand" href="index.html">
-        <span class="brand-name">MOYNA <span>ENTERPRISE.</span></span>
-      </a>
-
-      <div class="footer-links">
-        <a href="index.html">Home</a>
-        <a href="products.html">Products</a>
-        <a href="contact.html">Contact</a>
-        <a href="about.html">About Us</a>
-      </div>
-      <p> All rights reserved © <span id="year"></span> <a href="https://www.saampark.com" target="_blank"> SRC.</a></p>
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="script.js"></script>
 </body>
 
