@@ -750,3 +750,50 @@ if (productContainer) {
     renderProducts();
   }
 }
+
+/* =========================================
+   HOME EV SAVINGS ESTIMATOR (INTERACTIVE)
+========================================= */
+
+function initSavingsEstimator() {
+  const kmSlider = document.getElementById("estKmSlider");
+  const daysSlider = document.getElementById("estDaysSlider");
+  if (!kmSlider || !daysSlider) return;
+
+  function updateEstimator() {
+    const dailyKm = Number(kmSlider.value);
+    const days = Number(daysSlider.value);
+    const monthlyKm = dailyKm * days;
+
+    // Indicative per-km comparison (₹0.40/km EV vs ₹3.00/km fuel auto)
+    const evMonthly = Math.round(monthlyKm * 0.4);
+    const fuelMonthly = Math.round(monthlyKm * 3.0);
+    const monthlySavings = Math.max(0, fuelMonthly - evMonthly);
+    const yearlySavings = monthlySavings * 12;
+
+    const kmLabel = document.getElementById("estKmVal");
+    const daysLabel = document.getElementById("estDaysVal");
+    const evOut = document.getElementById("estEvMonthly");
+    const fuelOut = document.getElementById("estFuelMonthly");
+    const saveMoOut = document.getElementById("estMonthlySave");
+    const saveYrOut = document.getElementById("estYearlySave");
+    const evBar = document.getElementById("estEvBar");
+
+    if (kmLabel) kmLabel.textContent = `${dailyKm} km / day`;
+    if (daysLabel) daysLabel.textContent = `${days} days / month`;
+    if (evOut) evOut.textContent = `₹${evMonthly.toLocaleString("en-IN")} / mo`;
+    if (fuelOut) fuelOut.textContent = `₹${fuelMonthly.toLocaleString("en-IN")} / mo`;
+    if (saveMoOut) saveMoOut.textContent = `₹${monthlySavings.toLocaleString("en-IN")}`;
+    if (saveYrOut) saveYrOut.textContent = `₹${yearlySavings.toLocaleString("en-IN")}`;
+    if (evBar) {
+      const pct = Math.max(10, Math.round((evMonthly / fuelMonthly) * 100));
+      evBar.style.width = `${pct}%`;
+    }
+  }
+
+  kmSlider.addEventListener("input", updateEstimator);
+  daysSlider.addEventListener("input", updateEstimator);
+  updateEstimator();
+}
+
+initSavingsEstimator();

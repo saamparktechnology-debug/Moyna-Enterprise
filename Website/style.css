@@ -990,3 +990,107 @@ a {
     padding-top: 96px;
   }
 }
+
+/* ================= LONG-FORM HOME ADDITIONS (SLIDERS, STEPS, BRAND CHIPS) ================= */
+
+.brand-chip {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 14px;
+  padding: 14px 20px;
+  font-family: "Manrope", sans-serif;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #334155;
+  text-align: center;
+  transition: all 0.25s ease;
+  display: block;
+}
+
+.brand-chip:hover {
+  background: #ffffff;
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.4);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px -10px rgba(5, 150, 105, 0.2);
+}
+
+.step-num-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #ffffff;
+  font-family: "Manrope", sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px -6px rgba(5, 150, 105, 0.45);
+}
+
+input[type="range"].volt-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #dce8e0;
+  outline: none;
+}
+
+input[type="range"].volt-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #059669, #10b981);
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.45);
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+input[type="range"].volt-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.savings-bar-track {
+  height: 12px;
+  border-radius: 999px;
+  background: #e2ede6;
+  overflow: hidden;
+}
+
+.savings-bar-ev {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #059669, #10b981, #34d399);
+  transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.savings-bar-fuel {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+  transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.comparison-table th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #475569;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.1) !important;
+  padding: 14px 16px;
+}
+
+.comparison-table td {
+  padding: 14px 16px;
+  font-size: 14px;
+  color: #334155;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06) !important;
+  vertical-align: middle;
+}
