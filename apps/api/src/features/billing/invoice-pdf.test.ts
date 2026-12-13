@@ -329,11 +329,12 @@ describe('the invoice PDF', () => {
     return `data:image/png;base64,${png.toString('base64')}`;
   };
 
-  it('prints the Moyna logo when the company has none of its own, and no product photos when there are none', () => {
+  it('prints the Moyna logo when the company has none of its own, and the product photos at 70% opacity', () => {
     const body = buildInvoicePdf(base, company).toString('latin1');
     expect(body).toContain('/Subtype /Image');
     expect(loadProductPhotos('/nonexistent-folder/')).toEqual([]);
-    expect(body).not.toContain('/GS70 gs');
+    expect(loadProductPhotos().length).toBeGreaterThan(0);
+    expect(body).toContain('/GS70 gs');
   });
 
   it('draws product photos at 70% opacity in the empty part of the table', () => {

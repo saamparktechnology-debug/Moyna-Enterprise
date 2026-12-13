@@ -7,7 +7,7 @@ export const bn13: DictionarySource = {
   'Account menu': 'অ্যাকাউন্ট মেনু',
   Administration: 'প্রশাসন',
   Assembly: 'অ্যাসেম্বলি',
-  'Attendance, leave and payroll': 'উপস্থিতি, ছুটি ও পে-রোল',
+  'Attendance, leave and payroll': 'উপস্থিতি, ছুটি ও পেরোল',
   Batteries: 'ব্যাটারি',
   'Battery expiry, warranty and installation': 'ব্যাটারির মেয়াদ, ওয়ারেন্টি ও ইনস্টলেশন',
   'Branch details and GSTIN': 'শাখার বিবরণ ও জিএসটিআইএন',
