@@ -1094,3 +1094,210 @@ input[type="range"].volt-range::-webkit-slider-thumb:hover {
   border-bottom: 1px solid rgba(15, 23, 42, 0.06) !important;
   vertical-align: middle;
 }
+
+/* ================= 360° TURNTABLE, HOTSPOTS, BENTO & FLOATING WA ================= */
+
+.stage-360-wrap {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #eff3f0;
+  aspect-ratio: 16 / 9;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.stage-360-wrap:active {
+  cursor: grabbing;
+}
+
+.stage-360-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.35s ease;
+}
+
+.stage-360-img.zoomed {
+  transform: scale(1.22);
+}
+
+.hotspot-pin {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(5, 150, 105, 0.92);
+  border: 3px solid #ffffff;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  z-index: 4;
+  box-shadow: 0 6px 18px rgba(5, 150, 105, 0.45);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.hotspot-pin::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid #10b981;
+  animation: pulseRing 2.2s infinite;
+}
+
+.hotspot-pin:hover,
+.hotspot-pin.active {
+  transform: scale(1.18);
+  background: #0f172a;
+}
+
+.hotspot-card {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  max-width: 280px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(5, 150, 105, 0.28);
+  border-radius: 16px;
+  padding: 12px 16px;
+  z-index: 5;
+  box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.18);
+}
+
+.gallery-thumb {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  padding: 0;
+}
+
+.gallery-thumb img {
+  width: 100%;
+  height: 68px;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-thumb:hover {
+  transform: translateY(-2px);
+  border-color: rgba(5, 150, 105, 0.45);
+}
+
+.gallery-thumb.active {
+  border-color: #059669;
+  box-shadow: 0 8px 20px -6px rgba(5, 150, 105, 0.35);
+}
+
+/* Editorial Photo Bento Grid */
+.bento-tile {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  min-height: 240px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 14px 34px -14px rgba(15, 23, 42, 0.12);
+  display: block;
+}
+
+.bento-tile-tall {
+  min-height: 504px;
+}
+
+.bento-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bento-tile:hover img {
+  transform: scale(1.07);
+}
+
+.bento-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.12) 55%, transparent 100%);
+}
+
+.bento-label {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  right: 18px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bento-arrow {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #047857;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: transform 0.25s ease, background 0.25s ease;
+}
+
+.bento-tile:hover .bento-arrow {
+  transform: translate(2px, -2px);
+  background: #10b981;
+  color: #ffffff;
+}
+
+/* Business in Numbers */
+.stat-number {
+  font-family: "Manrope", sans-serif;
+  font-size: clamp(2.1rem, 4vw, 3.2rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+/* Floating Quick WhatsApp Button */
+.floating-wa {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  z-index: 1040;
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #ffffff !important;
+  padding: 12px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 14px 32px -6px rgba(5, 150, 105, 0.52);
+  transition: transform 0.22s ease, box-shadow 0.25s ease;
+}
+
+.floating-wa:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -6px rgba(5, 150, 105, 0.62);
+}
+
+@media (max-width: 991.98px) {
+  .bento-tile-tall {
+    min-height: 300px;
+  }
+}

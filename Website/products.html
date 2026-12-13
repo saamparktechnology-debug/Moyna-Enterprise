@@ -45,7 +45,7 @@
           </ul>
           <div class="mt-3 mt-lg-0">
             <a class="btn-volt btn-volt-sm w-100 w-lg-auto" data-whatsapp target="_blank" rel="noopener noreferrer">
-              <i class="bi bi-whatsapp"></i> WhatsApp Enquiry
+              <i class="bi bi-whatsapp"></i> Enquire Now
             </a>
           </div>
         </div>
@@ -55,53 +55,47 @@
 
   <main class="page-main">
 
-    <!-- HEADER -->
-    <section class="pt-4 pb-4">
+    <!-- COMPACT VISUAL HEADER -->
+    <section class="pt-3 pb-4">
       <div class="container">
-        <div class="eyebrow-pill mb-3">Our collection</div>
-        <h1 class="hero-headline mb-3">
-          Explore our<br>
-          <span class="text-gradient">product catalogue.</span>
-        </h1>
-        <p class="section-desc">
-          Explore electric vehicles, batteries, spare parts and raw materials available through MOYNA ENTERPRISE. Find the product you're looking for.
-        </p>
+        <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-2">
+          <div>
+            <div class="eyebrow-pill mb-2">Catalogue</div>
+            <h1 class="section-title mb-0">Our <span class="text-gradient">Products</span></h1>
+          </div>
+          <span id="productCount" class="small fw-semibold" style="color:#475569;">20 of 20 items</span>
+        </div>
       </div>
     </section>
 
-    <!-- FILTERS, SEARCH & CATALOG GRID -->
+    <!-- CLEAN FILTER BAR & VISUAL GRID -->
     <section class="pb-5">
       <div class="container">
-        <div class="glass-card p-3 p-md-4 mb-4">
+        <div class="glass-card p-3 mb-4">
           <div class="row g-3 align-items-center justify-content-between">
-            <div class="col-lg-7">
+            <div class="col-lg-8">
               <div class="d-flex flex-wrap gap-2" id="productFilters">
-                <button type="button" class="filter-btn active" data-filter="all">All Products</button>
+                <button type="button" class="filter-btn active" data-filter="all">All</button>
                 <button type="button" class="filter-btn" data-filter="vehicles">Vehicles</button>
                 <button type="button" class="filter-btn" data-filter="batteries">Batteries</button>
                 <button type="button" class="filter-btn" data-filter="spare">Spare Parts</button>
                 <button type="button" class="filter-btn" data-filter="raw">Raw Materials</button>
               </div>
             </div>
-            <div class="col-lg-5">
+            <div class="col-lg-4">
               <div class="position-relative">
                 <i class="bi bi-search position-absolute top-50 translate-middle-y" style="left:15px; color:#64748b;"></i>
-                <input class="form-control volt-input ps-5" id="productSearch" type="search" placeholder="Search products, brands or specifications...">
+                <input class="form-control volt-input ps-5" id="productSearch" type="search" placeholder="Search model or brand...">
               </div>
             </div>
-          </div>
-          <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center small" style="border-color:rgba(15,23,42,0.07) !important; color:#475569;">
-            <span id="productCount">Showing all products</span>
-            <span>Click any item for full details or WhatsApp enquiry</span>
           </div>
         </div>
 
         <div class="row g-4" id="allProducts"></div>
 
         <div class="glass-card p-5 text-center mt-4" id="productEmpty" style="display:none;">
-          <i class="bi bi-search fs-1 d-block mb-3" style="color:#64748b;"></i>
-          <h3 class="h5 fw-bold text-dark mb-2">No products found</h3>
-          <p class="small mb-0" style="color:#475569;">No products found. Try another search or category.</p>
+          <i class="bi bi-search fs-1 d-block mb-2" style="color:#64748b;"></i>
+          <strong class="d-block text-dark">No matching products</strong>
         </div>
       </div>
     </section>
@@ -117,12 +111,10 @@
           <i class="bi bi-x-lg"></i>
         </button>
       </div>
-
       <div class="row g-4 align-items-center">
         <div class="col-md-6">
           <div class="modal-img-frame" id="modalImage"></div>
         </div>
-
         <div class="col-md-6">
           <div class="text-uppercase fw-bold small mb-1" id="modalCompany" style="color:#059669; letter-spacing:0.14em;"></div>
           <h2 class="h3 fw-bold text-dark mb-2" id="modalTitle"></h2>
@@ -135,6 +127,12 @@
       </div>
     </div>
   </div>
+
+  <!-- FLOATING WHATSAPP -->
+  <a class="floating-wa" data-whatsapp target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp">
+    <i class="bi bi-whatsapp fs-5"></i>
+    <span class="d-none d-sm-inline">WhatsApp</span>
+  </a>
 
   <!-- FOOTER -->
   <footer class="site-footer mt-5">
