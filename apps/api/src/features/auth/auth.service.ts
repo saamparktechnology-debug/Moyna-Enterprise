@@ -96,7 +96,18 @@ export class AuthService {
       throw new UnauthenticatedError(GENERIC_LOGIN_ERROR);
     }
 
-    // Every user, a Super Admin included, is signed in by username and password alone (no SMS code in this edition).
+    // A Super Admin is not signed in by the password alone: a code goes to their phone first. The failed-attempt
+    // counter is left as it is until the code is entered, so wrong codes still add up towards a lockout.
+    // Only the demo edition (DEMO_MODE=true) skips this step.
+    if (!this.env.DEMO_MODE && (await this.isSuperAdmin(user.id))) {
+      const challenge = await this.otp.start(user, info.ipAddress);
+      await this.audited(info, user.id, (tx) =>
+        this.audit.record(tx, { action: 'LOGIN_OTP_SENT', entityType: 'User', entityId: user.id }),
+      );
+      void this.otp.tidy().catch(() => undefined);
+      return { kind: 'otp', challenge };
+    }
+
     const issued = await this.audited(info, user.id, async (tx) => {
       await tx.user.update({
         where: { id: user.id },
