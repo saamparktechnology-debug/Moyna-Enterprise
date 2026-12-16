@@ -35,9 +35,8 @@ export function TemporaryPasswordDialog({ issued, onClose }: TemporaryPasswordDi
           {issued?.reason === 'created' ? 'Account created' : 'Password reset'}
         </DialogTitle>
         <DialogDescription>
-          Give this temporary password to {issued?.username} in person or by phone. It is shown only
-          once and cannot be looked up later. They must choose their own password the first time
-          they sign in.
+          Give this password to {issued?.username} in person or by phone. It is shown only once and
+          cannot be looked up later.
         </DialogDescription>
         <div className="mt-4 space-y-3">
           <p className="text-sm font-medium">Temporary password</p>

@@ -167,8 +167,9 @@ export class AuthController {
     @Req() request: Request,
     @CurrentAuth() auth: AuthContext,
     @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Body() body: unknown,
   ): Promise<ResetPasswordResponse> {
-    return this.auth.resetPassword(requestInfoFrom(request), auth, userId);
+    return this.auth.resetPassword(requestInfoFrom(request), auth, userId, body);
   }
 
   private get isProduction(): boolean {

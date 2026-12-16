@@ -4,6 +4,7 @@ import {
   DemoLoginRequestSchema,
   ChangePasswordRequestSchema,
   LoginRequestSchema,
+  ResetPasswordRequestSchema,
   ResendLoginOtpRequestSchema,
   VerifyLoginOtpRequestSchema,
 } from '@erp/contracts';
@@ -279,7 +280,11 @@ export class AuthService {
     info: RequestInfo,
     actor: AuthContext,
     targetId: string,
+    body: unknown = {},
   ): Promise<ResetPasswordResponse> {
+    const request = ResetPasswordRequestSchema.parse(body ?? {});
+    if (request.password !== undefined && !actor.isSuperAdmin)
+      throw new ForbiddenError('Only a Super Admin can type a new password for someone');
     if (targetId === actor.userId)
       throw new BusinessRuleError('Use "Change password" for your own account');
     const target = await this.prisma.user.findUnique({
@@ -298,7 +303,18 @@ export class AuthService {
     );
     if (!allowed) throw new ForbiddenError();
 
-    const temporaryPassword = this.passwords.generateTemporaryPassword();
+    if (request.password !== undefined) {
+      const problems = checkPasswordPolicy(
+        { password: request.password, username: target.username, email: target.email },
+        'password',
+      );
+      if (problems.length > 0)
+        throw new ValidationFailedError(
+          problems[0]?.message ?? 'Choose a stronger password',
+          problems,
+        );
+    }
+    const temporaryPassword = request.password ?? this.passwords.generateTemporaryPassword();
     const passwordHash = await this.passwords.hash(temporaryPassword);
     await this.audited(info, actor.userId, async (tx) => {
       await tx.user.update({
@@ -306,7 +322,7 @@ export class AuthService {
         data: {
           passwordHash,
           passwordChangedAt: new Date(),
-          mustChangePassword: true,
+          mustChangePassword: request.password === undefined ? true : request.mustChangePassword,
           failedLoginCount: 0,
           lockedUntil: null,
         },

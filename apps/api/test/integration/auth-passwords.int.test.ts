@@ -89,7 +89,7 @@ describe('changing and resetting passwords', () => {
     });
 
     it.each([
-      ['too short', 'short one 1', /at least 12/],
+      ['too short', 'short1', /at least 8/],
       ['too common', 'password1234', /too common/],
       ['repetitive', 'zzzzzzzzzzzz', /repeated/],
       ['containing the username', 'my staff_a2 secret!', /username or email/],
@@ -250,6 +250,28 @@ describe('changing and resetting passwords', () => {
       const superAdmin = await loggedIn(app, 'superadmin', SUPER_PASSWORD);
       expect((await reset(superAdmin, '00000000-0000-4000-8000-000000000000')).status).toBe(404);
       expect((await reset(superAdmin, 'not-a-uuid')).status).toBe(400);
+    });
+
+    it('lets a Super Admin type the new password, and refuses it from an Admin', async () => {
+      const superAdmin = await loggedIn(app, 'superadmin', SUPER_PASSWORD);
+      const weak = await superAdmin.post(`/auth/users/${w.users.staffA}/reset-password`, {
+        password: 'abcdefgh',
+      });
+      expect(weak.status).toBe(400);
+      const typed = await superAdmin.post(`/auth/users/${w.users.staffA}/reset-password`, {
+        password: 'Blue7Moon',
+        mustChangePassword: false,
+      });
+      expect(typed.status).toBe(200);
+      expect(typed.body.temporaryPassword).toBe('Blue7Moon');
+      const row = await userRow(w.users.staffA);
+      expect(row.mustChangePassword).toBe(false);
+      expect(await argon2.verify(row.passwordHash, 'Blue7Moon')).toBe(true);
+      const asAdmin = await loggedIn(app, 'admin_a');
+      const refused = await asAdmin.post(`/auth/users/${w.users.staffA}/reset-password`, {
+        password: 'Blue7Moon2',
+      });
+      expect(refused.status).toBe(403);
     });
 
     it('requires the CSRF token', async () => {

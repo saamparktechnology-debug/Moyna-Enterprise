@@ -202,6 +202,7 @@ describe('creating a user', () => {
       email: 'new.person@example.com',
       roleId: ROLE_STAFF.id,
       branchIds: [BRANCH_A.id],
+      mustChangePassword: true,
     });
 
     await user.click(within(shown).getByRole('button', { name: 'Copy' }));
@@ -428,5 +429,61 @@ describe('deactivating, reactivating and resetting', () => {
     );
     await userEvent.click(within(shown).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByText('Zyxw9876Vuts5432')).not.toBeInTheDocument());
+  });
+
+  describe('a Super Admin typing the password', () => {
+    const superAdmin = () => signedIn(makeSession({ permissions: MANAGER, isSuperAdmin: true }));
+
+    it('offers no password box to an Admin', async () => {
+      setup();
+      await userEvent.click(await screen.findByRole('button', { name: 'New user' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New user' });
+      expect(within(dialog).queryByLabelText('Password (optional)')).not.toBeInTheDocument();
+    });
+
+    it('sends a typed password when creating a user, and refuses one under 8 characters', async () => {
+      const created = makeUserDto({ id: 'u-9', username: 'new.person', fullName: 'New Person' });
+      const { calls } = setup({
+        ...superAdmin(),
+        'POST /api/users': () =>
+          jsonResponse({ user: created, temporaryPassword: 'Blue7Moon' }, 201),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'New user' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New user' });
+      const user = userEvent.setup();
+      await user.type(within(dialog).getByLabelText('Username'), 'new.person');
+      await user.type(within(dialog).getByLabelText('Full name'), 'New Person');
+      await user.type(within(dialog).getByLabelText('Email'), 'new.person@example.com');
+      await user.selectOptions(within(dialog).getByLabelText('Role'), ROLE_STAFF.id);
+      await user.click(within(dialog).getByRole('checkbox', { name: /AA · Alpha Branch/ }));
+      await user.type(within(dialog).getByLabelText('Password (optional)'), 'Bl7Moon');
+      await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
+      expect(await within(dialog).findByText('Use at least 8 characters')).toBeInTheDocument();
+      await user.clear(within(dialog).getByLabelText('Password (optional)'));
+      await user.type(within(dialog).getByLabelText('Password (optional)'), 'Blue7Moon');
+      await user.click(within(dialog).getByRole('checkbox', { name: /choose their own password/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Create user' }));
+      await screen.findByRole('dialog', { name: 'Account created' });
+      expect(calls.find((call) => call.key === 'POST /api/users')?.body).toMatchObject({
+        password: 'Blue7Moon',
+        mustChangePassword: false,
+      });
+    });
+
+    it('sends a typed password when resetting', async () => {
+      const { calls } = setup({
+        ...superAdmin(),
+        'POST /api/auth/users/u-1/reset-password': () =>
+          jsonResponse({ temporaryPassword: 'Blue7Moon' }),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'Reset password of asha' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText('New password (optional)'), 'Blue7Moon');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Reset password' }));
+      await screen.findByRole('dialog', { name: 'Password reset' });
+      expect(
+        calls.find((call) => call.key === 'POST /api/auth/users/u-1/reset-password')?.body,
+      ).toEqual({ password: 'Blue7Moon', mustChangePassword: true });
+    });
   });
 });

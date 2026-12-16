@@ -25,6 +25,7 @@ describe('CreateUserRequestSchema', () => {
       email: 'ravi@example.com',
       roleId: id,
       branchIds: [id],
+      mustChangePassword: true,
     });
   });
 

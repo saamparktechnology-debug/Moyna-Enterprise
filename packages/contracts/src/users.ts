@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NewPasswordSchema } from './auth.js';
 import { paginatedSchema, PaginationQuerySchema } from './pagination.js';
 
 export const UsernameSchema = z
@@ -39,6 +40,10 @@ export const CreateUserRequestSchema = z.object({
   email: EmailSchema,
   roleId: z.uuid('Choose a role'),
   branchIds: BranchIdsSchema,
+  /** Only a Super Admin may type the first password. Left out, the server makes a temporary one. */
+  password: NewPasswordSchema.optional(),
+  /** Whether the person must choose their own password at the first sign-in. */
+  mustChangePassword: z.boolean().default(true),
 });
 export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
 

@@ -3,7 +3,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { CreateUserRequestSchema, UpdateUserRequestSchema } from '@erp/contracts';
+import { z } from 'zod';
+import {
+  CreateUserRequestSchema,
+  NewPasswordSchema,
+  UpdateUserRequestSchema,
+} from '@erp/contracts';
 import type { Branch, Role, User } from '@erp/contracts';
 import { Alert } from '@/components/alert';
 import { FormField, Input } from '@/components/form-field';
@@ -17,7 +22,14 @@ import { ApiError } from '@/lib/api-client';
 import { useUserMutations } from './use-users';
 
 const EditSchema = UpdateUserRequestSchema.omit({ rowVersion: true });
-const FIELDS = ['username', 'fullName', 'email', 'roleId', 'branchIds'] as const;
+/** The typed password is optional: an empty box means "make one for me". */
+const CreateSchema = CreateUserRequestSchema.extend({
+  password: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    NewPasswordSchema.optional(),
+  ),
+});
+const FIELDS = ['username', 'fullName', 'email', 'roleId', 'branchIds', 'password'] as const;
 type FieldName = (typeof FIELDS)[number];
 const isField = (name: string): name is FieldName => (FIELDS as readonly string[]).includes(name);
 
@@ -27,6 +39,8 @@ interface FormValues {
   email: string;
   roleId: string;
   branchIds: string[];
+  password?: string;
+  mustChangePassword?: boolean;
 }
 
 interface UserFormDialogProps {
@@ -51,7 +65,7 @@ export function UserFormDialog({ user, onClose, onSaved }: UserFormDialogProps) 
         <DialogDescription>
           {user
             ? 'The username cannot be changed. Role and branch changes apply on the next thing the person does.'
-            : 'The account starts with a temporary password that you will see once. The person must change it when they first sign in.'}
+            : 'The account starts with a temporary password that you will see once. A Super Admin can type the password instead.'}
         </DialogDescription>
         {loading ? (
           <p role="status" className="mt-4 text-sm text-muted-foreground">
@@ -110,7 +124,7 @@ function UserForm({ user, roles, branches, onClose, onSaved }: UserFormProps) {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
-    resolver: zodResolver(editing ? EditSchema : CreateUserRequestSchema) as never,
+    resolver: zodResolver(editing ? EditSchema : CreateSchema) as never,
     defaultValues: {
       username: user?.username ?? '',
       fullName: user?.fullName ?? '',
@@ -121,6 +135,8 @@ function UserForm({ user, roles, branches, onClose, onSaved }: UserFormProps) {
             .filter((own) => branches.some((branch) => branch.id === own.id))
             .map((own) => own.id)
         : [],
+      password: '',
+      mustChangePassword: true,
     },
   });
 
@@ -140,7 +156,12 @@ function UserForm({ user, roles, branches, onClose, onSaved }: UserFormProps) {
         });
         onSaved(`${values.fullName} saved`);
       } else {
-        const created = await create.mutateAsync(values);
+        const typed = values.password?.trim() ? values.password : undefined;
+        const created = await create.mutateAsync({
+          ...values,
+          password: typed,
+          mustChangePassword: values.mustChangePassword ?? true,
+        } as never);
         onSaved(`${created.user.fullName} was added`, {
           username: created.user.username,
           password: created.temporaryPassword,
@@ -196,6 +217,23 @@ function UserForm({ user, roles, branches, onClose, onSaved }: UserFormProps) {
           </Select>
         )}
       </FormField>
+      {!editing && me?.isSuperAdmin ? (
+        <>
+          <FormField
+            label="Password (optional)"
+            error={errors.password?.message}
+            hint="Type a password of at least 8 characters, or leave this empty and one is made for you."
+          >
+            {(props) => (
+              <Input {...props} type="text" autoComplete="new-password" {...register('password')} />
+            )}
+          </FormField>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" {...register('mustChangePassword')} />
+            <span>Ask them to choose their own password at the first sign-in</span>
+          </label>
+        </>
+      ) : null}
       <fieldset
         className="space-y-2"
         aria-describedby={errors.branchIds ? 'branch-error' : undefined}

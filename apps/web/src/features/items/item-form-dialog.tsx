@@ -9,6 +9,7 @@ import {
   ItemCodeSchema,
   ItemNameSchema,
   PurchasePriceSchema,
+  isAbove,
   ReorderLevelSchema,
 } from '@erp/contracts';
 import type { Item, ItemCategory } from '@erp/contracts';
@@ -44,9 +45,16 @@ const FormSchema = z
     generateBarcode: z.boolean(),
     actualPurchasePrice: z.string().trim(),
     displayPurchasePrice: z.string().trim(),
+    minSellingPrice: z.string().trim(),
+    maxPrice: z.string().trim(),
   })
   .superRefine((values, context) => {
-    for (const field of ['actualPurchasePrice', 'displayPurchasePrice'] as const) {
+    for (const field of [
+      'actualPurchasePrice',
+      'displayPurchasePrice',
+      'minSellingPrice',
+      'maxPrice',
+    ] as const) {
       const parsed = values[field] === '' ? null : PurchasePriceSchema.safeParse(values[field]);
       if (parsed && !parsed.success)
         context.addIssue({
@@ -55,6 +63,12 @@ const FormSchema = z
           message: parsed.error.issues[0]?.message ?? 'Enter an amount',
         });
     }
+    if (isAbove(values.minSellingPrice, values.maxPrice))
+      context.addIssue({
+        code: 'custom',
+        path: ['maxPrice'],
+        message: 'The maximum price cannot be lower than the minimum selling price',
+      });
     if (values.displayPurchasePrice !== '' && values.actualPurchasePrice === '')
       context.addIssue({
         code: 'custom',
@@ -97,6 +111,8 @@ const FIELDS = [
   'barcode',
   'actualPurchasePrice',
   'displayPurchasePrice',
+  'minSellingPrice',
+  'maxPrice',
 ] as const;
 type FieldName = (typeof FIELDS)[number];
 const isField = (name: string): name is FieldName => (FIELDS as readonly string[]).includes(name);
@@ -202,6 +218,8 @@ function ItemForm({ item, categories, units, rates, canManage, onClose, onSaved 
       generateBarcode: false,
       actualPurchasePrice: item?.actualPurchasePrice ?? '',
       displayPurchasePrice: item?.displayPurchasePrice ?? '',
+      minSellingPrice: item?.minSellingPrice ?? '',
+      maxPrice: item?.maxPrice ?? '',
     },
   });
 
@@ -246,6 +264,8 @@ function ItemForm({ item, categories, units, rates, canManage, onClose, onSaved 
             parsed.actualPurchasePrice === '' ? null : parsed.actualPurchasePrice,
           displayPurchasePrice:
             parsed.displayPurchasePrice === '' ? null : parsed.displayPurchasePrice,
+          minSellingPrice: parsed.minSellingPrice === '' ? null : parsed.minSellingPrice,
+          maxPrice: parsed.maxPrice === '' ? null : parsed.maxPrice,
         }
       : {};
     try {
@@ -425,6 +445,40 @@ function ItemForm({ item, categories, units, rates, canManage, onClose, onSaved 
                   inputMode="decimal"
                   autoComplete="off"
                   {...register('displayPurchasePrice')}
+                />
+              )}
+            </FormField>
+          </fieldset>
+        ) : null}
+
+        {isSuperAdmin ? (
+          <fieldset className="grid gap-4 rounded-md border p-3 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-medium">Selling price limits (before GST)</legend>
+            <FormField
+              label="Minimum selling price"
+              error={errors.minSellingPrice?.message}
+              hint="No invoice can be made below this. Admin and staff can see it"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  {...register('minSellingPrice')}
+                />
+              )}
+            </FormField>
+            <FormField
+              label="Maximum price"
+              error={errors.maxPrice?.message}
+              hint="The most this item is meant to sell for. Admin and staff can see it"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  {...register('maxPrice')}
                 />
               )}
             </FormField>

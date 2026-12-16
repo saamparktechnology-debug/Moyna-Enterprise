@@ -143,3 +143,16 @@ To print an item the way the business's handwritten invoice does (colour, motor,
 - The company logo (Settings > Company, the same image as the sidebar; PNG or JPEG; until one is set, the Moyna Enterprise EV Showroom logo in `packages/contracts/src/default-logo.ts`) is printed at the top left of the invoice, credit note and receipt, and the company name, proprietor, GSTIN and address move right to make room. With no logo the heading stays as before.
 - Real product photos are printed faintly (70% visibility) in the empty part of the item table, under the last item, and above the signatures in the print view. Put .png or .jpg photos (up to four, in file-name order, ideally under 150 KB on a white or transparent background) in `apps/api/assets/products/` for the PDF and `apps/web/src/assets/products/` for the print view (three are there now: e-rickshaw, battery, motor, cut out of the Saampark artwork; replace them with your own photos any time). With no photos there, nothing is printed.
 - The PDF builder embeds the logo itself (`pdf-image.ts`; JPEG as is, PNG decoded and shrunk to at most 320 px, transparency kept). A logo it cannot read is skipped and the document is still made.
+
+## Selling price limits (2026-12-16)
+
+- Each item has an **original price** (the real cost, Super Admin only), a **minimum selling price** and a **maximum price** (both before GST). Only a Super Admin can set them. Admin and staff see the minimum and maximum in the item list and under the price box on an invoice line, and never see the original price.
+- **No sale below the minimum.** An invoice (draft, preview, issue, reissue, from a quotation) is refused when a line's price per unit, after the line discount, is under the item's minimum selling price. Nobody can override it, a Super Admin included. An item with no minimum has no limit.
+- The maximum price is shown as a guide and is not enforced. The minimum cannot be above the maximum (checked on the form, in the API and by the database).
+- Migration `20261216000100_item_price_limits` adds `items.min_selling_price` and `items.max_price`.
+
+## Passwords (2026-12-16)
+
+- A password needs at least **8 characters** (it was 12). The other rules are unchanged: not a common password, no simple repeats or sequences, not the username or email name, different from the current one.
+- A **Super Admin can type the password** when creating a user and when resetting one, instead of using the generated temporary one. The box is optional; empty means "make one". A tick box says whether the person must choose their own password at the next sign-in (ticked by default). Admins cannot type a password for someone; they still get a generated one.
+- API: `POST /users` takes optional `password` and `mustChangePassword`; `POST /auth/users/:id/reset-password` takes the same.

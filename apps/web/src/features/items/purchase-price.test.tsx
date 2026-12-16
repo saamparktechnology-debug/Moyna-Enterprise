@@ -91,7 +91,6 @@ describe('purchase price in the item form', () => {
 
 describe('purchase price in the item list', () => {
   const priced = makeItem({ actualPurchasePrice: '300.00', displayPurchasePrice: '400.00' });
-  const adminSees = makeItem({ actualPurchasePrice: null, displayPurchasePrice: '400.00' });
 
   it('shows a Super Admin the real price with the shown one beneath it', async () => {
     routeFetch({ ...itemHandlers(MANAGER, [priced]), ...asSuperAdmin() });
@@ -102,22 +101,58 @@ describe('purchase price in the item list', () => {
     expect(row).toHaveTextContent('Shown: 400.00');
   });
 
-  it('shows an Admin only the shown price', async () => {
-    routeFetch(itemHandlers(MANAGER, [adminSees]));
+  it('shows an Admin no purchase price, only the minimum and maximum price', async () => {
+    const limits = makeItem({
+      actualPurchasePrice: null,
+      displayPurchasePrice: '400.00',
+      minSellingPrice: '450.00',
+      maxPrice: '520.00',
+    });
+    routeFetch(itemHandlers(MANAGER, [limits]));
     renderApp('/items');
     const table = await screen.findByRole('table', { name: /items/i });
+    expect(
+      within(table).queryByRole('columnheader', { name: 'Purchase price' }),
+    ).not.toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Minimum price' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Maximum price' })).toBeInTheDocument();
     const row = within(table).getAllByRole('row')[1];
-    expect(row).toHaveTextContent('400.00');
+    expect(row).toHaveTextContent('450.00');
+    expect(row).toHaveTextContent('520.00');
+    expect(row).not.toHaveTextContent('400.00');
     expect(row).not.toHaveTextContent('300.00');
-    expect(row).not.toHaveTextContent('Shown:');
   });
 
   it('shows a dash for an item with no price', async () => {
-    routeFetch(itemHandlers(MANAGER, [makeItem()]));
+    routeFetch({ ...itemHandlers(MANAGER, [makeItem()]), ...asSuperAdmin() });
     renderApp('/items');
     const table = await screen.findByRole('table', { name: /items/i });
     const header = within(table).getByRole('columnheader', { name: 'Purchase price' });
     expect(header).toBeInTheDocument();
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent('—');
+  });
+
+  it('gives a Super Admin the minimum and maximum price fields, sends them, and checks they fit', async () => {
+    const { dialog, calls } = await openNew({
+      ...asSuperAdmin(),
+      'POST /api/items': () => jsonResponse(makeItem({ itemCode: 'TYRE-9' }), 201),
+    });
+    await fillRequired(dialog);
+    await userEvent.type(within(dialog).getByLabelText('Minimum selling price'), '500');
+    await userEvent.type(within(dialog).getByLabelText('Maximum price'), '400');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create item' }));
+    expect(
+      await within(dialog).findByText(
+        'The maximum price cannot be lower than the minimum selling price',
+      ),
+    ).toBeInTheDocument();
+    await userEvent.clear(within(dialog).getByLabelText('Maximum price'));
+    await userEvent.type(within(dialog).getByLabelText('Maximum price'), '650');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create item' }));
+    await screen.findByText('Item TYRE-9 created');
+    expect(bodyOf(calls, 'POST /api/items')).toMatchObject({
+      minSellingPrice: '500',
+      maxPrice: '650',
+    });
   });
 });

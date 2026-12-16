@@ -94,6 +94,28 @@ export function ItemsPage() {
     .map((category) => ({ id: category.id, label: categoryLabel(category, categories.data ?? []) }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
+  // The real cost is the Super Admin's alone; Admin and staff see the selling price limits instead.
+  const purchaseColumn: ColumnDef<Item, unknown> = {
+    id: 'purchasePrice',
+    header: 'Purchase price',
+    meta: { align: 'right', className: 'tabular' },
+    cell: ({ row }) => {
+      const item = row.original;
+      const own = isSuperAdmin ? item.actualPurchasePrice : item.displayPurchasePrice;
+      if (!own) return '—';
+      return (
+        <>
+          {own}
+          {isSuperAdmin && item.displayPurchasePrice ? (
+            <span className="block text-xs text-muted-foreground">
+              Shown: {item.displayPurchasePrice}
+            </span>
+          ) : null}
+        </>
+      );
+    },
+  };
+
   const columns: ColumnDef<Item, unknown>[] = [
     {
       id: 'select',
@@ -140,31 +162,24 @@ export function ItemsPage() {
       meta: { align: 'right' },
       cell: ({ row }) => (row.original.taxRate ? `${row.original.taxRate}%` : '—'),
     },
-    {
-      id: 'purchasePrice',
-      header: 'Purchase price',
-      meta: { align: 'right', className: 'tabular' },
-      cell: ({ row }) => {
-        const item = row.original;
-        const own = isSuperAdmin ? item.actualPurchasePrice : item.displayPurchasePrice;
-        if (!own) return '—';
-        return (
-          <>
-            {own}
-            {isSuperAdmin && item.displayPurchasePrice ? (
-              <span className="block text-xs text-muted-foreground">
-                Shown: {item.displayPurchasePrice}
-              </span>
-            ) : null}
-          </>
-        );
-      },
-    },
+    ...(isSuperAdmin ? [purchaseColumn] : []),
     {
       id: 'sellingPrice',
       header: 'Selling price',
       meta: { align: 'right', className: 'tabular' },
       cell: ({ row }) => row.original.sellingPrice ?? '—',
+    },
+    {
+      id: 'minSellingPrice',
+      header: 'Minimum price',
+      meta: { align: 'right', className: 'tabular' },
+      cell: ({ row }) => row.original.minSellingPrice ?? '—',
+    },
+    {
+      id: 'maxPrice',
+      header: 'Maximum price',
+      meta: { align: 'right', className: 'tabular' },
+      cell: ({ row }) => row.original.maxPrice ?? '—',
     },
     {
       id: 'barcode',

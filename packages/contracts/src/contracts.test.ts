@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   BranchListQuerySchema,
+  CreateItemRequestSchema,
+  UpdateItemRequestSchema,
+  CreateUserRequestSchema,
+  ResetPasswordRequestSchema,
   CreateBranchRequestSchema,
   UpdateBranchRequestSchema,
   gstinCheckCharacter,
@@ -149,13 +153,13 @@ describe('auth contracts', () => {
     expect(LoginRequestSchema.safeParse({ username: 'ravi', password: '' }).success).toBe(false);
   });
 
-  it('requires a new password of 12 to 128 characters', () => {
+  it('requires a new password of 8 to 128 characters', () => {
     const base = { currentPassword: 'old' };
     expect(
-      ChangePasswordRequestSchema.safeParse({ ...base, newPassword: 'a'.repeat(11) }).success,
+      ChangePasswordRequestSchema.safeParse({ ...base, newPassword: 'a'.repeat(7) }).success,
     ).toBe(false);
     expect(
-      ChangePasswordRequestSchema.safeParse({ ...base, newPassword: 'a'.repeat(12) }).success,
+      ChangePasswordRequestSchema.safeParse({ ...base, newPassword: 'a'.repeat(8) }).success,
     ).toBe(true);
     expect(
       ChangePasswordRequestSchema.safeParse({ ...base, newPassword: 'a'.repeat(128) }).success,
@@ -288,5 +292,52 @@ describe('branch contracts', () => {
     });
     expect(BranchListQuerySchema.safeParse({ pageSize: '500' }).success).toBe(false);
     expect(BranchListQuerySchema.safeParse({ status: 'deleted' }).success).toBe(false);
+  });
+});
+
+describe('item price limits and typed passwords', () => {
+  const item = {
+    itemCode: 'TOTO-01',
+    name: 'E-Rickshaw',
+    categoryId: '6f1c1a52-60f4-4f0e-9c58-0b8a1b9c0d11',
+    unitCode: 'PCS',
+  };
+  it('accepts a minimum at or below the maximum and refuses one above it', () => {
+    expect(
+      CreateItemRequestSchema.safeParse({ ...item, minSellingPrice: '120000', maxPrice: '150000' })
+        .success,
+    ).toBe(true);
+    expect(
+      CreateItemRequestSchema.safeParse({ ...item, minSellingPrice: '150000', maxPrice: '150000' })
+        .success,
+    ).toBe(true);
+    const bad = CreateItemRequestSchema.safeParse({
+      ...item,
+      minSellingPrice: '160000',
+      maxPrice: '150000',
+    });
+    expect(bad.success).toBe(false);
+    expect(
+      UpdateItemRequestSchema.safeParse({ minSellingPrice: '9', maxPrice: '5', rowVersion: 1 })
+        .success,
+    ).toBe(false);
+  });
+
+  it('takes a password of 8 characters for a new user or a reset, and nothing for a generated one', () => {
+    const user = {
+      username: 'ravi',
+      fullName: 'Ravi Kumar',
+      email: 'ravi@example.com',
+      roleId: '6f1c1a52-60f4-4f0e-9c58-0b8a1b9c0d11',
+      branchIds: ['6f1c1a52-60f4-4f0e-9c58-0b8a1b9c0d12'],
+    };
+    expect(CreateUserRequestSchema.parse(user).password).toBeUndefined();
+    expect(CreateUserRequestSchema.parse(user).mustChangePassword).toBe(true);
+    expect(CreateUserRequestSchema.safeParse({ ...user, password: 'Blue7Moon' }).success).toBe(
+      true,
+    );
+    expect(CreateUserRequestSchema.safeParse({ ...user, password: 'Bl7Moon' }).success).toBe(false);
+    expect(ResetPasswordRequestSchema.parse({}).mustChangePassword).toBe(true);
+    expect(ResetPasswordRequestSchema.safeParse({ password: 'abc' }).success).toBe(false);
   });
 });

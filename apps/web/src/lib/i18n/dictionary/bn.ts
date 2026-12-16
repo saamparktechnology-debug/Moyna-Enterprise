@@ -13,6 +13,7 @@ import { bn10 } from './bn-10';
 import { bn11 } from './bn-11';
 import { bn12 } from './bn-12';
 import { bn13 } from './bn-13';
+import { bn14 } from './bn-14';
 
 /**
  * Bangla (বাংলা) dictionary. English text is the key; `{0}`, `{1}` stand for values
@@ -33,4 +34,5 @@ export const bn: DictionarySource = {
   ...bn11,
   ...bn12,
   ...bn13,
+  ...bn14,
 };

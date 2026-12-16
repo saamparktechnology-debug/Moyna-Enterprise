@@ -13,7 +13,7 @@ const SeedEnvSchema = z.object({
     .regex(/^[a-z0-9._-]{3,32}$/, 'use 3 to 32 lowercase letters, digits, dot, dash or underscore')
     .default('superadmin'),
   SEED_SUPER_ADMIN_NAME: z.string().min(2).default('Super Admin'),
-  SEED_SUPER_ADMIN_PASSWORD: z.string().min(12, 'must be at least 12 characters'),
+  SEED_SUPER_ADMIN_PASSWORD: z.string().min(8, 'must be at least 8 characters'),
   SEED_BRANCH_CODE: z
     .string()
     .regex(

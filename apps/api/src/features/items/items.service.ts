@@ -9,6 +9,7 @@ import {
   LabelRequestSchema,
   UpdateItemRequestSchema,
   buildInternalEan13,
+  isAbove,
   isValidEan13,
 } from '@erp/contracts';
 import type { ErrorDetail, Item, ItemListResponse, LabelResponse } from '@erp/contracts';
@@ -137,6 +138,8 @@ export class ItemsService {
             isSerialized: input.isSerialized,
             actualPurchasePrice: input.actualPurchasePrice ?? null,
             displayPurchasePrice: input.displayPurchasePrice ?? null,
+            minSellingPrice: input.minSellingPrice ?? null,
+            maxPrice: input.maxPrice ?? null,
             createdBy: auth.userId,
             updatedBy: auth.userId,
             ...(barcode
@@ -194,7 +197,16 @@ export class ItemsService {
         isSerialized: input.isSerialized ?? current.isSerialized,
         actualPurchasePrice: nextPrice(input.actualPurchasePrice, current.actualPurchasePrice),
         displayPurchasePrice: nextPrice(input.displayPurchasePrice, current.displayPurchasePrice),
+        minSellingPrice: nextPrice(input.minSellingPrice, current.minSellingPrice),
+        maxPrice: nextPrice(input.maxPrice, current.maxPrice),
       };
+      if (isAbove(next.minSellingPrice, next.maxPrice))
+        throw new ValidationFailedError('The prices do not fit together', [
+          {
+            field: 'maxPrice',
+            message: 'The maximum price cannot be lower than the minimum selling price',
+          },
+        ]);
       if (next.displayPurchasePrice !== null && next.actualPurchasePrice === null)
         throw new ValidationFailedError('Enter the actual purchase price first', [
           {
@@ -211,7 +223,9 @@ export class ItemsService {
         next.reorderLevel !== current.reorderLevel ||
         next.isSerialized !== current.isSerialized ||
         next.actualPurchasePrice !== (current.actualPurchasePrice?.toFixed(2) ?? null) ||
-        next.displayPurchasePrice !== (current.displayPurchasePrice?.toFixed(2) ?? null);
+        next.displayPurchasePrice !== (current.displayPurchasePrice?.toFixed(2) ?? null) ||
+        next.minSellingPrice !== (current.minSellingPrice?.toFixed(2) ?? null) ||
+        next.maxPrice !== (current.maxPrice?.toFixed(2) ?? null);
       if (!changed) return toItemDto(current, auth);
 
       if (next.isSerialized !== current.isSerialized && (await this.hasStockHistory(tx, id)))
@@ -235,16 +249,24 @@ export class ItemsService {
     });
   }
 
-  /** Purchase prices are the Super Admin's to set; for everyone else sending one is refused, not ignored. */
+  /** Purchase prices and the minimum and maximum price are the Super Admin's to set; for everyone else sending one is refused, not ignored. */
   private assertMayPrice(
     auth: AuthContext,
-    input: { actualPurchasePrice?: string | null; displayPurchasePrice?: string | null },
+    input: {
+      actualPurchasePrice?: string | null;
+      displayPurchasePrice?: string | null;
+      minSellingPrice?: string | null;
+      maxPrice?: string | null;
+    },
   ): void {
     if (
-      (input.actualPurchasePrice !== undefined || input.displayPurchasePrice !== undefined) &&
+      (input.actualPurchasePrice !== undefined ||
+        input.displayPurchasePrice !== undefined ||
+        input.minSellingPrice !== undefined ||
+        input.maxPrice !== undefined) &&
       !auth.isSuperAdmin
     )
-      throw new ForbiddenError('Only a Super Admin can set purchase prices');
+      throw new ForbiddenError('Only a Super Admin can set item prices');
   }
 
   async setActive(auth: AuthContext, id: string, active: boolean): Promise<Item> {

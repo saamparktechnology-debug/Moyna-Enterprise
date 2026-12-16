@@ -25,7 +25,7 @@ describe('change password page', () => {
     const { count } = await open();
     await userEvent.click(screen.getByRole('button', { name: 'Change password' }));
     expect(await screen.findByText('Enter your current password')).toBeInTheDocument();
-    expect(screen.getByText('Use at least 12 characters')).toBeInTheDocument();
+    expect(screen.getByText('Use at least 8 characters')).toBeInTheDocument();
     expect(screen.getByText('Repeat the new password')).toBeInTheDocument();
     expect(count('POST /api/auth/change-password')).toBe(0);
   });

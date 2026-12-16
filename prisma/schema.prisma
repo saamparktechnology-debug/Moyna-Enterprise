@@ -455,6 +455,8 @@ model Item {
   actualPurchasePrice Decimal? @map("actual_purchase_price") @db.Decimal(14, 2)
   sellingPrice Decimal? @map("selling_price") @db.Decimal(14, 2)
   displayPurchasePrice Decimal? @map("display_purchase_price") @db.Decimal(14, 2)
+  minSellingPrice Decimal? @map("min_selling_price") @db.Decimal(14, 2)
+  maxPrice Decimal? @map("max_price") @db.Decimal(14, 2)
   createdBy String? @map("created_by") @db.Uuid
   updatedBy String? @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")

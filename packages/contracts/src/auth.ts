@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 
 export const LoginRequestSchema = z.object({
@@ -70,6 +70,16 @@ export type VerifyLoginOtpRequest = z.infer<typeof VerifyLoginOtpRequestSchema>;
 
 export const ResendLoginOtpRequestSchema = z.object({ challengeId: z.uuid() });
 export type ResendLoginOtpRequest = z.infer<typeof ResendLoginOtpRequestSchema>;
+
+/**
+ * A reset. With no `password` the server makes a temporary one. A Super Admin may type the new password instead;
+ * `mustChangePassword` says whether the person has to choose their own at the next sign-in (the default).
+ */
+export const ResetPasswordRequestSchema = z.object({
+  password: NewPasswordSchema.optional(),
+  mustChangePassword: z.boolean().default(true),
+});
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
 
 export const ResetPasswordResponseSchema = z.object({ temporaryPassword: z.string() });
 export type ResetPasswordResponse = z.infer<typeof ResetPasswordResponseSchema>;

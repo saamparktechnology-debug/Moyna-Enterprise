@@ -39,7 +39,10 @@ const SEARCH_DELAY_MS = 300;
 
 interface LineState {
   key: number;
-  item: Pick<Item, 'id' | 'itemCode' | 'name' | 'isSerialized'> | null;
+  item: Pick<
+    Item,
+    'id' | 'itemCode' | 'name' | 'isSerialized' | 'minSellingPrice' | 'maxPrice'
+  > | null;
   serialUnitId: string;
   qty: string;
   unitPrice: string;
@@ -63,6 +66,19 @@ const blankLine = (): LineState => ({
   hsnCode: '',
   details: '',
 });
+
+/** What the item may be sold for, shown under the price box. */
+function priceLimits(
+  item: { minSellingPrice?: string | null; maxPrice?: string | null } | null | undefined,
+): string | undefined {
+  if (!item) return undefined;
+  const min = item.minSellingPrice;
+  const max = item.maxPrice;
+  if (min && max) return `Allowed price: ${min} to ${max} before GST`;
+  if (min) return `Cannot be sold below ${min} before GST`;
+  if (max) return `Maximum price: ${max} before GST`;
+  return undefined;
+}
 
 function linesOf(invoice: Invoice | null): LineState[] {
   if (!invoice) return [blankLine()];
@@ -522,7 +538,11 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                   )}
                 </FormField>
               )}
-              <FormField label={`Price for line ${index + 1}`} error={at('unitPrice')}>
+              <FormField
+                label={`Price for line ${index + 1}`}
+                error={at('unitPrice')}
+                hint={priceLimits(line.item)}
+              >
                 {(props) => (
                   <Input
                     {...props}

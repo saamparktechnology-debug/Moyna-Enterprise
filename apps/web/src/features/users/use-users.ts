@@ -32,7 +32,14 @@ export function useUserMutations() {
       onSuccess: refresh,
     }),
     resetPassword: useMutation({
-      mutationFn: (id: string) => resetUserPassword(id),
+      mutationFn: ({
+        id,
+        ...body
+      }: {
+        id: string;
+        password?: string;
+        mustChangePassword?: boolean;
+      }) => resetUserPassword(id, body),
       onSuccess: refresh,
     }),
   };

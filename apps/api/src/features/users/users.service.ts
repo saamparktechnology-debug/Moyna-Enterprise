@@ -27,6 +27,7 @@ import { PrismaService } from '../../common/prisma/prisma.service.js';
 import type { TxClient } from '../../common/prisma/scoped-prisma.service.js';
 import { TransactionService } from '../../common/prisma/transaction.service.js';
 import type { AuthContext, RequestInfo } from '../auth/auth.types.js';
+import { checkPasswordPolicy } from '../auth/password-policy.js';
 import { PasswordService } from '../auth/password.service.js';
 import { primaryRole, targetOf, toUserDto, USER_INCLUDE } from './user-dto.js';
 import type { UserRow } from './user-dto.js';
@@ -112,7 +113,20 @@ export class UsersService {
     await this.assertBranchesAssignable(actor, input.branchIds);
     await this.assertUnique(input.username, input.email);
 
-    const temporaryPassword = this.passwords.generateTemporaryPassword();
+    if (input.password !== undefined) {
+      if (!auth.isSuperAdmin)
+        throw new ForbiddenError('Only a Super Admin can type the first password for someone');
+      const problems = checkPasswordPolicy(
+        { password: input.password, username: input.username, email: input.email },
+        'password',
+      );
+      if (problems.length > 0)
+        throw new ValidationFailedError(
+          problems[0]?.message ?? 'Choose a stronger password',
+          problems,
+        );
+    }
+    const temporaryPassword = input.password ?? this.passwords.generateTemporaryPassword();
     const passwordHash = await this.passwords.hash(temporaryPassword);
     try {
       const created = await this.transactions.run(async (tx) => {
@@ -122,7 +136,7 @@ export class UsersService {
             email: input.email,
             fullName: input.fullName,
             passwordHash,
-            mustChangePassword: true,
+            mustChangePassword: input.password === undefined ? true : input.mustChangePassword,
             passwordChangedAt: new Date(),
             createdBy: auth.userId,
             userRoles: { create: { roleId: role.id } },

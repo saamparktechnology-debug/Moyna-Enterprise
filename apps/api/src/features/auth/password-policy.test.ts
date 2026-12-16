@@ -11,10 +11,20 @@ describe('checkPasswordPolicy', () => {
     expect(messages('plainlowercasewordsonly')).toEqual([]);
   });
 
+  it('allows 8 characters and refuses 7', () => {
+    expect(messages('Blue7Moon')).toEqual([]);
+    expect(messages('Bl7Moon')).toEqual([expect.stringContaining('at least 8')]);
+  });
+
+  it('can name another field, for a password typed by a Super Admin', () => {
+    const details = checkPasswordPolicy({ ...base, password: 'short' }, 'password');
+    expect(details[0]?.field).toBe('password');
+  });
+
   it('reports every problem on the newPassword field', () => {
     const details = checkPasswordPolicy({ ...base, password: 'short' });
     expect(details).toEqual([
-      { field: 'newPassword', message: expect.stringContaining('at least 12') },
+      { field: 'newPassword', message: expect.stringContaining('at least 8') },
     ]);
   });
 
@@ -27,7 +37,7 @@ describe('checkPasswordPolicy', () => {
       'welcome12345',
       'administrator',
     ]) {
-      expect(messages(password).join(' '), password).toMatch(/too common|at least 12/);
+      expect(messages(password).join(' '), password).toMatch(/too common|at least 8/);
     }
   });
 

@@ -34,6 +34,8 @@ export function toItemDto(row: ItemRow, viewer: ItemViewer): Item {
     actualPurchasePrice: viewer.isSuperAdmin ? (row.actualPurchasePrice?.toFixed(2) ?? null) : null,
     displayPurchasePrice: row.displayPurchasePrice?.toFixed(2) ?? null,
     sellingPrice: row.sellingPrice?.toFixed(2) ?? null,
+    minSellingPrice: row.minSellingPrice?.toFixed(2) ?? null,
+    maxPrice: row.maxPrice?.toFixed(2) ?? null,
     barcodes: row.itemBarcodes.map((barcode) => ({ id: barcode.id, barcode: barcode.barcode })),
     rowVersion: row.rowVersion,
     createdAt: row.createdAt.toISOString(),
@@ -55,5 +57,7 @@ export function itemSnapshot(row: ItemRow): Record<string, unknown> {
     // The audit log is readable by managers, so the real price is recorded only as "set or not".
     displayPurchasePrice: row.displayPurchasePrice?.toFixed(2) ?? null,
     actualPurchasePriceSet: row.actualPurchasePrice !== null,
+    minSellingPrice: row.minSellingPrice?.toFixed(2) ?? null,
+    maxPrice: row.maxPrice?.toFixed(2) ?? null,
   };
 }

@@ -407,6 +407,33 @@ describe('billing and invoices', () => {
       expect((pdf.body as Buffer).toString('latin1')).toContain('Motor - 1800W');
     });
 
+    it('refuses a sale below the minimum selling price, after any discount', async () => {
+      const item = await newItem({ tax: '5' });
+      await owner.item.update({
+        where: { id: item.id },
+        data: { minSellingPrice: '900.00', maxPrice: '1200.00' },
+      });
+      await seedPlain(item.id, w.branchA, 10);
+      const low = await staffA.post('/invoices', payload([line(item.id, { unitPrice: '899.99' })]));
+      expect(low.status).toBe(400);
+      expect(JSON.stringify(low.body)).toContain('minimum selling price');
+      const discounted = await staffA.post(
+        '/invoices',
+        payload([line(item.id, { unitPrice: '1000.00', qty: 2, discountAmount: '300.00' })]),
+      );
+      expect(discounted.status).toBe(400);
+      const exact = await staffA.post(
+        '/invoices',
+        payload([line(item.id, { unitPrice: '900.00' })]),
+      );
+      expect(exact.status).toBe(201);
+      const high = await staffA.post(
+        '/invoices',
+        payload([line(item.id, { unitPrice: '1100.00' })]),
+      );
+      expect(high.status).toBe(201);
+    });
+
     it('discards a draft but never an issued invoice', async () => {
       const item = await newItem();
       await seedPlain(item.id, w.branchA, 3);

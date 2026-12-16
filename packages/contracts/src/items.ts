@@ -45,6 +45,10 @@ export const ReorderLevelSchema = z
   .min(0, 'Cannot be negative')
   .max(1_000_000, 'Too large');
 
+/** True when both prices are given and the first is higher than the second. */
+export const isAbove = (low: string | null | undefined, high: string | null | undefined): boolean =>
+  !!low && !!high && Number(low) > Number(high);
+
 export const CreateItemRequestSchema = z
   .object({
     itemCode: ItemCodeSchema,
@@ -61,6 +65,10 @@ export const CreateItemRequestSchema = z
     actualPurchasePrice: PurchasePriceSchema.nullable().optional(),
     /** The price shown to Admin and staff in its place. Only a Super Admin may send it. */
     displayPurchasePrice: PurchasePriceSchema.nullable().optional(),
+    /** The lowest price (before GST) the item may be sold at. Only a Super Admin may send it. */
+    minSellingPrice: PurchasePriceSchema.nullable().optional(),
+    /** The highest price (before GST) the item is meant to sell for. Only a Super Admin may send it. */
+    maxPrice: PurchasePriceSchema.nullable().optional(),
   })
   .refine((value) => !(value.barcode && value.generateBarcode), {
     path: ['barcode'],
@@ -69,6 +77,10 @@ export const CreateItemRequestSchema = z
   .refine((value) => !value.displayPurchasePrice || !!value.actualPurchasePrice, {
     path: ['displayPurchasePrice'],
     message: 'Enter the actual purchase price first',
+  })
+  .refine((value) => !isAbove(value.minSellingPrice, value.maxPrice), {
+    path: ['maxPrice'],
+    message: 'The maximum price cannot be lower than the minimum selling price',
   });
 export type CreateItemRequest = z.input<typeof CreateItemRequestSchema>;
 
@@ -84,6 +96,9 @@ export const UpdateItemRequestSchema = z
     /** Only a Super Admin may send either price. `null` clears it. */
     actualPurchasePrice: PurchasePriceSchema.nullable().optional(),
     displayPurchasePrice: PurchasePriceSchema.nullable().optional(),
+    /** Only a Super Admin may send these. `null` clears one. */
+    minSellingPrice: PurchasePriceSchema.nullable().optional(),
+    maxPrice: PurchasePriceSchema.nullable().optional(),
     rowVersion: z.number().int().min(1),
   })
   .refine((value) => Object.keys(value).some((key) => key !== 'rowVersion'), {
@@ -92,6 +107,10 @@ export const UpdateItemRequestSchema = z
   .refine((value) => !(value.actualPurchasePrice === null && !!value.displayPurchasePrice), {
     path: ['displayPurchasePrice'],
     message: 'Enter the actual purchase price first',
+  })
+  .refine((value) => !isAbove(value.minSellingPrice, value.maxPrice), {
+    path: ['maxPrice'],
+    message: 'The maximum price cannot be lower than the minimum selling price',
   });
 export type UpdateItemRequest = z.infer<typeof UpdateItemRequestSchema>;
 
@@ -124,6 +143,10 @@ export const ItemSchema = z.object({
   sellingPrice: z.string().nullable().optional(),
   /** The purchase price Admin and staff are shown. A Super Admin sees it next to the real one. */
   displayPurchasePrice: z.string().nullable().optional(),
+  /** The lowest price (before GST) this item may be sold at. No invoice may go below it. */
+  minSellingPrice: z.string().nullable().optional(),
+  /** The highest price (before GST) this item is meant to sell for. */
+  maxPrice: z.string().nullable().optional(),
   barcodes: z.array(ItemBarcodeSchema),
   rowVersion: z.number().int(),
   createdAt: z.string(),

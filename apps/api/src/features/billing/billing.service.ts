@@ -937,6 +937,21 @@ export class BillingService {
       }
       return { input: line, item, serialNo, tax: { hsnCode, taxRate } };
     });
+    // No sale below the item's minimum selling price. The price that counts is what the buyer pays per unit before
+    // GST, after any discount on the line.
+    input.lines.forEach((line, index) => {
+      const item = byId.get(line.itemId);
+      if (!item?.minSellingPrice || Number(line.qty) <= 0) return;
+      const net = new Prisma.Decimal(line.unitPrice)
+        .times(line.qty)
+        .minus(line.discountAmount ?? '0')
+        .div(line.qty);
+      if (net.lessThan(item.minSellingPrice))
+        problems.push({
+          field: `lines.${index}.unitPrice`,
+          message: `${item.itemCode} cannot be sold below ${money(item.minSellingPrice)} (the minimum selling price)`,
+        });
+    });
     if (problems.length > 0) throw new ValidationFailedError('The invoice has problems', problems);
 
     const prepared = lines.flatMap((line) => (line ? [line] : []));

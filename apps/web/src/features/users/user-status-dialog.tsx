@@ -1,5 +1,7 @@
 //apps/web/src/features/users/user-status-dialog.tsx
 import { useState } from 'react';
+import { FormField, Input } from '@/components/form-field';
+import { useAuth } from '@/features/auth/auth-provider';
 import type { User } from '@erp/contracts';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ApiError } from '@/lib/api-client';
@@ -26,7 +28,7 @@ const COPY: Record<StatusAction, { title: string; body: string; button: string }
   },
   reset: {
     title: 'Reset the password of',
-    body: 'They are signed out everywhere and get a temporary password that they must change at their next sign-in.',
+    body: 'They are signed out everywhere and get a new password.',
     button: 'Reset password',
   },
 };
@@ -34,14 +36,24 @@ const COPY: Record<StatusAction, { title: string; body: string; button: string }
 export function UserStatusDialog({ target, onClose, onDone }: UserStatusDialogProps) {
   const { setActive, resetPassword } = useUserMutations();
   const [problem, setProblem] = useState<string | null>(null);
+  const { user: me } = useAuth();
+  const [password, setPassword] = useState('');
+  const [mustChange, setMustChange] = useState(true);
   const pending = setActive.isPending || resetPassword.isPending;
+  const typing = target?.action === 'reset' && me?.isSuperAdmin === true;
 
   const confirm = async () => {
     if (!target) return;
     setProblem(null);
     try {
       if (target.action === 'reset') {
-        const { temporaryPassword } = await resetPassword.mutateAsync(target.user.id);
+        const typed = typing && password.trim() !== '' ? password : undefined;
+        const { temporaryPassword } = await resetPassword.mutateAsync({
+          id: target.user.id,
+          password: typed,
+          mustChangePassword: mustChange,
+        });
+        setPassword('');
         onDone(target.user, 'reset', temporaryPassword);
       } else {
         const updated = await setActive.mutateAsync({
@@ -66,7 +78,38 @@ export function UserStatusDialog({ target, onClose, onDone }: UserStatusDialogPr
       pending={pending}
       problem={problem ? { message: problem } : null}
       onConfirm={confirm}
-      onClose={onClose}
-    />
+      onClose={() => {
+        setPassword('');
+        setProblem(null);
+        onClose();
+      }}
+    >
+      {typing ? (
+        <div className="space-y-3">
+          <FormField
+            label="New password (optional)"
+            hint="Type a password of at least 8 characters, or leave this empty and a temporary one is made."
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="text"
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            )}
+          </FormField>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={mustChange}
+              onChange={(event) => setMustChange(event.target.checked)}
+            />
+            <span>Ask them to choose their own password at their next sign-in</span>
+          </label>
+        </div>
+      ) : null}
+    </ConfirmDialog>
   );
 }

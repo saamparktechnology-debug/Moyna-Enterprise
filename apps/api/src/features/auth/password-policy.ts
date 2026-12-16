@@ -153,7 +153,10 @@ export interface PasswordPolicyInput {
   currentPassword?: string;
 }
 
-export function checkPasswordPolicy(input: PasswordPolicyInput): ErrorDetail[] {
+export function checkPasswordPolicy(
+  input: PasswordPolicyInput,
+  field = 'newPassword',
+): ErrorDetail[] {
   const problems: string[] = [];
   const { password } = input;
   if (password.length < PASSWORD_MIN_LENGTH)
@@ -179,5 +182,5 @@ export function checkPasswordPolicy(input: PasswordPolicyInput): ErrorDetail[] {
       problems.push('Choose a password different from the current one');
     }
   }
-  return problems.map((message) => ({ field: 'newPassword', message }));
+  return problems.map((message) => ({ field, message }));
 }
