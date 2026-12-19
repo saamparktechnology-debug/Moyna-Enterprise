@@ -73,11 +73,14 @@ export const EnvSchema = z
     STARTMESSAGING_TEMPLATE_ID: z.string().trim().min(1).optional(),
     /** Passed to the template as the `appName` variable. */
     STARTMESSAGING_APP_NAME: z.string().trim().min(1).default('Moyna Enterprise'),
-    /** The mobile number that receives every Super Admin code: 10 digits, or with the country code, with or without +. */
+    /** One or more comma-separated mobile numbers that receive every Super Admin code: 10 digits, or with the country code. */
     SUPER_ADMIN_OTP_PHONE: z
       .string()
       .trim()
-      .regex(/^\+?\d{10,15}$/, 'must be a mobile number such as 9876543210 or +919876543210')
+      .regex(
+        /^\+?\d{10,15}(\s*,\s*\+?\d{10,15})*$/,
+        'must be one or more comma-separated mobile numbers such as 9876543210, 9547110730',
+      )
       .optional(),
     /** Put in front of a 10-digit SUPER_ADMIN_OTP_PHONE. */
     OTP_COUNTRY_CODE: z

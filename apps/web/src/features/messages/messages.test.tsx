@@ -69,8 +69,18 @@ const handlers = (
   ...extra,
 });
 const open = (h: Record<string, RouteHandler> = handlers()) => {
-  const state = routeFetch(h);
+  const state = routeFetch({
+    'GET /api/messages/threads?*': () => jsonResponse(pageOf([])),
+    'GET /api/messages/quick-replies': () => jsonResponse({ items: [] }),
+    'GET /api/messages/templates': () => jsonResponse({ items: [] }),
+    ...h,
+  });
   renderApp('/messages');
+  return state;
+};
+const openCampaigns = async (h: Record<string, RouteHandler> = handlers()) => {
+  const state = open(h);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Campaigns' }));
   return state;
 };
 const posted = (calls: { key: string; body: unknown }[], key: string) =>
@@ -78,7 +88,7 @@ const posted = (calls: { key: string; body: unknown }[], key: string) =>
 
 describe('the messages page', () => {
   it('lists what was sent with how it went, and warns when WhatsApp or email is not set up', async () => {
-    open(
+    await openCampaigns(
       handlers(
         BULK,
         {},
@@ -98,12 +108,14 @@ describe('the messages page', () => {
   });
 
   it('says so when nothing was sent yet, and is closed to someone without the permission', async () => {
-    open(handlers(BULK, { 'GET /api/messages/campaigns?*': () => jsonResponse(pageOf([])) }));
+    await openCampaigns(
+      handlers(BULK, { 'GET /api/messages/campaigns?*': () => jsonResponse(pageOf([])) }),
+    );
     expect(await screen.findByText('Nothing has been sent yet.')).toBeInTheDocument();
   });
 
   it('opens a campaign to show each person, with the reason for a failure', async () => {
-    open();
+    await openCampaigns();
     await userEvent.click(await screen.findByRole('button', { name: /^Open Bulk message/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Bulk message' });
     expect(within(dialog).getByText('Dear {{name}}, you owe Rs. {{due}}.')).toBeInTheDocument();
@@ -117,7 +129,7 @@ describe('the messages page', () => {
       campaign({ failed: 0, pending: 3, sent: 1, total: 4 }),
       campaign({ failed: 0, pending: 0, sent: 4, total: 4 }),
     ];
-    const { calls } = open(
+    const { calls } = await openCampaigns(
       handlers(BULK, {
         'POST /api/messages/campaigns/c-1/retry': () =>
           jsonResponse(campaign({ failed: 0, pending: 3, sent: 1, total: 4 })),
@@ -491,5 +503,146 @@ describe('sending an invoice to the customer', () => {
         0,
       ),
     );
+  });
+});
+
+describe('messaging workspace tabs (inbox, templates, settings)', () => {
+  it('switches to Inbox, loads threads, and shows 24h window and unconfigured warning', async () => {
+    open(
+      handlers(
+        BULK,
+        {
+          'GET /api/messages/threads?*': () =>
+            jsonResponse(
+              pageOf([
+                {
+                  id: 't-1',
+                  branchId: 'b-1',
+                  customerId: CUSTOMER,
+                  phone: '9937117681',
+                  contactName: 'Ravi Kumar',
+                  status: 'OPEN',
+                  unreadCount: 1,
+                  assignedUserId: null,
+                  lastInboundAt: new Date().toISOString(),
+                  lastMessageAt: new Date().toISOString(),
+                  lastMessagePreview: 'Is the e-rickshaw ready?',
+                  windowOpen: true,
+                },
+              ]),
+            ),
+          'GET /api/messages/threads/t-1': () =>
+            jsonResponse({
+              id: 't-1',
+              branchId: 'b-1',
+              customerId: CUSTOMER,
+              phone: '9937117681',
+              contactName: 'Ravi Kumar',
+              status: 'OPEN',
+              unreadCount: 0,
+              assignedUserId: null,
+              lastInboundAt: new Date().toISOString(),
+              lastMessageAt: new Date().toISOString(),
+              lastMessagePreview: 'Is the e-rickshaw ready?',
+              windowOpen: true,
+              customerDue: 4500,
+              optedOut: false,
+              messages: [
+                {
+                  id: 'm-1',
+                  threadId: 't-1',
+                  direction: 'INBOUND',
+                  channel: 'WHATSAPP',
+                  kind: 'TEXT',
+                  body: 'Is the e-rickshaw ready?',
+                  templateName: null,
+                  mediaUrl: null,
+                  fileName: null,
+                  status: 'DELIVERED',
+                  error: null,
+                  sentAt: new Date().toISOString(),
+                  deliveredAt: new Date().toISOString(),
+                  readAt: null,
+                },
+              ],
+            }),
+          'GET /api/messages/quick-replies': () => jsonResponse({ items: [] }),
+          'GET /api/messages/templates': () => jsonResponse({ items: [] }),
+        },
+        { whatsapp: { configured: false, templates: NO_TEMPLATES }, email: READY.email },
+      ),
+    );
+    await userEvent.click(await screen.findByRole('tab', { name: 'Inbox' }));
+    expect(await screen.findByText(/WhatsApp is not connected yet/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByText('Ravi Kumar'));
+    expect((await screen.findAllByText('Is the e-rickshaw ready?')).length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(screen.getByText('Rs. 4500.00')).toBeInTheDocument();
+  });
+
+  it('switches to Templates & Replies and loads dealership presets', async () => {
+    const state = open(
+      handlers(BULK, {
+        'GET /api/messages/templates': () => jsonResponse({ items: [] }),
+        'GET /api/messages/quick-replies': () => jsonResponse({ items: [] }),
+        'POST /api/messages/templates/presets': () =>
+          jsonResponse({
+            items: [
+              {
+                id: 'tpl-1',
+                name: 'moyna_general_update',
+                purpose: 'GENERAL',
+                category: 'UTILITY',
+                language: 'en',
+                headerText: 'Moyna Enterprise',
+                body: 'Hello {{1}}',
+                footerText: null,
+                status: 'DRAFT',
+                isDefault: true,
+                updatedAt: new Date().toISOString(),
+              },
+            ],
+          }),
+      }),
+    );
+    await userEvent.click(await screen.findByRole('tab', { name: 'Templates & Replies' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Load dealership presets' }));
+    await waitFor(() =>
+      expect(posted(state.calls, 'POST /api/messages/templates/presets')).toHaveLength(1),
+    );
+  });
+
+  it('switches to Settings, shows Not connected yet, and tests connection', async () => {
+    open(
+      handlers(BULK, {
+        'GET /api/messages/settings': () =>
+          jsonResponse({
+            whatsappEnabled: false,
+            phoneNumberId: null,
+            wabaId: null,
+            hasAccessToken: false,
+            accessTokenMasked: null,
+            hasAppSecret: false,
+            verifyToken: null,
+            countryCode: '91',
+            templateLanguage: 'en',
+            defaultTemplateName: null,
+            invoiceTemplateName: null,
+            receiptTemplateName: null,
+            reminderTemplateName: null,
+            envConfigured: false,
+            emailConfigured: true,
+            emailFrom: 'shop@example.com',
+          }),
+        'POST /api/messages/settings/test': () =>
+          jsonResponse({ ok: false, message: 'WhatsApp is not connected yet.' }),
+      }),
+    );
+    await userEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+    expect(await screen.findByText('Not connected yet')).toBeInTheDocument();
+    expect(screen.getByText(/Configured via server \.env \(shop@example\.com\)/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(await screen.findByText('WhatsApp is not connected yet.')).toBeInTheDocument();
   });
 });

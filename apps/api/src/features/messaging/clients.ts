@@ -57,8 +57,22 @@ export interface WhatsAppClient {
     file: { bytes: Buffer; fileName: string; mimeType: string },
     caption: string,
   ): Promise<SentMessage>;
-  /** A template message with one text variable, allowed outside the 24-hour window. */
-  sendTemplate(to: string, text: string, key: MessageTemplateKey): Promise<SentMessage>;
+  sendMedia(
+    to: string,
+    kind: 'IMAGE' | 'VIDEO' | 'DOCUMENT',
+    file: { bytes: Buffer; fileName: string; mimeType: string },
+    caption?: string,
+  ): Promise<SentMessage>;
+  /** A template message with optional media header and one text variable, allowed outside the 24-hour window. */
+  sendTemplate(
+    to: string,
+    text: string,
+    key: MessageTemplateKey,
+    templateNameOverride?: string,
+    languageOverride?: string,
+    templateBody?: string,
+    headerMedia?: { type: 'IMAGE' | 'VIDEO' | 'DOCUMENT'; url: string; fileName?: string },
+  ): Promise<SentMessage>;
 }
 
 export interface MailClient {
@@ -177,6 +191,15 @@ export class CloudWhatsAppClient implements WhatsAppClient {
     file: { bytes: Buffer; fileName: string; mimeType: string },
     caption: string,
   ): Promise<SentMessage> {
+    return this.sendMedia(to, 'DOCUMENT', file, caption);
+  }
+
+  async sendMedia(
+    to: string,
+    kind: 'IMAGE' | 'VIDEO' | 'DOCUMENT',
+    file: { bytes: Buffer; fileName: string; mimeType: string },
+    caption?: string,
+  ): Promise<SentMessage> {
     const form = new FormData();
     form.set('messaging_product', 'whatsapp');
     form.set('type', file.mimeType);
@@ -187,19 +210,31 @@ export class CloudWhatsAppClient implements WhatsAppClient {
     );
     const uploaded = (await this.post('media', { form })) as { id?: string } | null;
     if (!uploaded?.id) throw new Error('WhatsApp did not accept the file');
+    const typeKey = kind.toLowerCase() as 'image' | 'video' | 'document';
+    const mediaPayload: Record<string, unknown> = { id: uploaded.id };
+    if (caption) mediaPayload['caption'] = caption;
+    if (kind === 'DOCUMENT') mediaPayload['filename'] = file.fileName;
     const body = await this.post('messages', {
       json: {
         messaging_product: 'whatsapp',
         to,
-        type: 'document',
-        document: { id: uploaded.id, filename: file.fileName, caption },
+        type: typeKey,
+        [typeKey]: mediaPayload,
       },
     });
     return { messageId: this.idOf(body) };
   }
 
-  async sendTemplate(to: string, text: string, key: MessageTemplateKey): Promise<SentMessage> {
-    const name = resolveTemplate(this.templates, key);
+  async sendTemplate(
+    to: string,
+    text: string,
+    key: MessageTemplateKey,
+    templateNameOverride?: string,
+    languageOverride?: string,
+    templateBody?: string,
+    headerMedia?: { type: 'IMAGE' | 'VIDEO' | 'DOCUMENT'; url: string; fileName?: string },
+  ): Promise<SentMessage> {
+    const name = templateNameOverride ?? resolveTemplate(this.templates, key);
     if (!name)
       throw new PermanentSendError(`No WhatsApp template is set up (${TEMPLATE_SETTINGS[key]})`);
     // A template variable cannot hold line breaks or long runs of spaces.
@@ -207,6 +242,28 @@ export class CloudWhatsAppClient implements WhatsAppClient {
       .replace(/\s*\n+\s*/g, ' · ')
       .replace(/ {2,}/g, ' ')
       .slice(0, 1000);
+    const hasVariables = templateBody === undefined || /\{\{\s*\d+\s*\}\}/.test(templateBody);
+    const components: Array<Record<string, unknown>> = [];
+    if (headerMedia) {
+      const mediaType = headerMedia.type.toLowerCase();
+      components.push({
+        type: 'header',
+        parameters: [
+          {
+            type: mediaType,
+            [mediaType]: {
+              link: headerMedia.url,
+              ...(headerMedia.type === 'DOCUMENT' && headerMedia.fileName
+                ? { filename: headerMedia.fileName }
+                : {}),
+            },
+          },
+        ],
+      });
+    }
+    if (hasVariables) {
+      components.push({ type: 'body', parameters: [{ type: 'text', text: flat }] });
+    }
     const body = await this.post('messages', {
       json: {
         messaging_product: 'whatsapp',
@@ -214,8 +271,8 @@ export class CloudWhatsAppClient implements WhatsAppClient {
         type: 'template',
         template: {
           name,
-          language: { code: this.language },
-          components: [{ type: 'body', parameters: [{ type: 'text', text: flat }] }],
+          language: { code: languageOverride ?? this.language },
+          ...(components.length > 0 ? { components } : {}),
         },
       },
     });
@@ -301,6 +358,9 @@ export class NotConfiguredWhatsApp implements WhatsAppClient {
   async sendDocument(): Promise<SentMessage> {
     return this.fail();
   }
+  async sendMedia(): Promise<SentMessage> {
+    return this.fail();
+  }
   async sendTemplate(): Promise<SentMessage> {
     return this.fail();
   }
@@ -356,7 +416,27 @@ export class FakeWhatsAppClient implements WhatsAppClient {
     this.sent.push({ kind: 'DOCUMENT', to, text: caption, fileName: file.fileName });
     return this.next();
   }
-  async sendTemplate(to: string, text: string, key: MessageTemplateKey): Promise<SentMessage> {
+  async sendMedia(
+    to: string,
+    kind: 'IMAGE' | 'VIDEO' | 'DOCUMENT',
+    file: { bytes: Buffer; fileName: string; mimeType: string },
+    caption?: string,
+  ): Promise<SentMessage> {
+    this.check();
+    this.sent.push({
+      kind: kind === 'DOCUMENT' ? 'DOCUMENT' : 'TEXT',
+      to,
+      text: caption ?? '',
+      fileName: file.fileName,
+    });
+    return this.next();
+  }
+  async sendTemplate(
+    to: string,
+    text: string,
+    key: MessageTemplateKey,
+    _templateNameOverride?: string,
+  ): Promise<SentMessage> {
     this.check();
     this.sent.push({ kind: 'TEMPLATE', to, text, templateKey: key });
     return this.next();

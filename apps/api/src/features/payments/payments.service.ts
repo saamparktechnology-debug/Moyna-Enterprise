@@ -1,5 +1,5 @@
 //apps/api/src/features/payments/payments.service.ts
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   ApplyPaymentRequestSchema,
   PAYMENT_SORT_FIELDS,
@@ -34,6 +34,8 @@ import {
 import type { TxClient } from '../../common/prisma/scoped-prisma.service.js';
 import { TransactionService } from '../../common/prisma/transaction.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
+import { AUTO_MESSAGING_HOOK } from '../messaging/auto-messaging.token.js';
+import type { AutoMessagingHook } from '../messaging/auto-messaging.token.js';
 import { planAutomaticAllocation } from './allocation.js';
 import { loadCompanyProfile } from '../settings/company-profile.js';
 import { buildReceiptPdf } from './receipt-pdf.js';
@@ -63,6 +65,9 @@ export class PaymentsService {
     @Inject(OutboxService) private readonly outbox: OutboxService,
     @Inject(DocumentNumberService) private readonly documents: DocumentNumberService,
     @Inject(BranchContextService) private readonly contexts: BranchContextService,
+    @Optional()
+    @Inject(AUTO_MESSAGING_HOOK)
+    private readonly messaging?: AutoMessagingHook,
   ) {}
 
   // ---------- reading ----------
@@ -176,7 +181,11 @@ export class PaymentsService {
         { field: 'paidOn', message: 'The payment date cannot be after today' },
       ]);
 
-    return this.transactions.run((tx) => this.recordInTx(tx, auth, input, branchId, null));
+    const payment = await this.transactions.run((tx) =>
+      this.recordInTx(tx, auth, input, branchId, null),
+    );
+    await this.messaging?.tryAutoSendDocument(auth, 'RECEIPT', payment.id);
+    return payment;
   }
 
   /**

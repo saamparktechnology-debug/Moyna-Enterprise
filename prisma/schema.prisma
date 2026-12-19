@@ -273,6 +273,11 @@ model Branch {
   assemblyReversals AssemblyReversal[] @relation("AssemblyReversal_branch")
   staffAgreements StaffAgreement[] @relation("StaffAgreement_branch")
   messageCampaigns MessageCampaign[] @relation("MessageCampaign_branch")
+  messageThreads MessageThread[] @relation("MessageThread_branch")
+  threadMessages ThreadMessage[] @relation("ThreadMessage_branch")
+  messageTemplates MessageTemplate[] @relation("MessageTemplate_branch")
+  quickReplies QuickReply[] @relation("QuickReply_branch")
+  messagingSettings MessagingSettings? @relation("MessagingSettings_branch")
   staffDaysOff StaffDayOff[] @relation("StaffDayOff_branch")
   duePromises DuePromise[] @relation("DuePromise_branch")
   invoiceGuarantors InvoiceGuarantor[] @relation("InvoiceGuarantor_branch")
@@ -895,6 +900,8 @@ model Customer {
   @@map("customers")
   messageDeliveries MessageDelivery[] @relation("MessageDelivery_customer")
   messageOptOut MessageOptOut? @relation("MessageOptOut_customer")
+  messageThreads MessageThread[] @relation("MessageThread_customer")
+  threadMessages ThreadMessage[] @relation("ThreadMessage_customer")
 }
 
 model Broker {
@@ -1647,6 +1654,7 @@ model MessageCampaign {
   body String @map("body")
   audience String @map("audience")
   templateKey String @default("GENERAL") @map("template_key")
+  templateName String? @map("template_name")
   createdBy String? @map("created_by") @db.Uuid
   updatedBy String? @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -1674,6 +1682,8 @@ model MessageDelivery {
   error String? @map("error")
   attempts Int @default(0) @map("attempts")
   sentAt DateTime? @map("sent_at")
+  deliveredAt DateTime? @map("delivered_at")
+  readAt DateTime? @map("read_at")
   createdBy String? @map("created_by") @db.Uuid
   updatedBy String? @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -1685,7 +1695,138 @@ model MessageDelivery {
   @@index([campaignId, status])
   @@index([customerId])
   @@index([documentKind, documentId])
+  @@index([providerMessageId])
   @@map("message_deliveries")
+}
+
+model MessageThread {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  customerId String? @map("customer_id") @db.Uuid
+  phone String @map("phone")
+  contactName String @map("contact_name")
+  status String @default("OPEN") @map("status")
+  unreadCount Int @default(0) @map("unread_count")
+  assignedUserId String? @map("assigned_user_id") @db.Uuid
+  lastInboundAt DateTime? @map("last_inbound_at")
+  lastMessageAt DateTime @default(now()) @map("last_message_at")
+  lastMessagePreview String? @map("last_message_preview")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("MessageThread_branch", fields: [branchId], references: [id])
+  customer Customer? @relation("MessageThread_customer", fields: [customerId], references: [id])
+  messages ThreadMessage[] @relation("ThreadMessage_thread")
+  @@unique([branchId, phone])
+  @@index([branchId, lastMessageAt])
+  @@index([branchId, status])
+  @@index([customerId])
+  @@map("message_threads")
+}
+
+model ThreadMessage {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  threadId String @map("thread_id") @db.Uuid
+  customerId String? @map("customer_id") @db.Uuid
+  direction String @map("direction")
+  channel String @default("WHATSAPP") @map("channel")
+  kind String @default("TEXT") @map("kind")
+  body String @map("body")
+  templateName String? @map("template_name")
+  mediaUrl String? @map("media_url")
+  fileName String? @map("file_name")
+  status String @default("SENT") @map("status")
+  providerMessageId String? @map("provider_message_id")
+  error String? @map("error")
+  sentBy String? @map("sent_by") @db.Uuid
+  sentAt DateTime @default(now()) @map("sent_at")
+  deliveredAt DateTime? @map("delivered_at")
+  readAt DateTime? @map("read_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("ThreadMessage_branch", fields: [branchId], references: [id])
+  thread MessageThread @relation("ThreadMessage_thread", fields: [threadId], references: [id], onDelete: Cascade)
+  customer Customer? @relation("ThreadMessage_customer", fields: [customerId], references: [id])
+  @@index([threadId, createdAt])
+  @@index([branchId, createdAt])
+  @@index([providerMessageId])
+  @@map("thread_messages")
+}
+
+model MessageTemplate {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  name String @map("name")
+  purpose String @default("GENERAL") @map("purpose")
+  category String @default("UTILITY") @map("category")
+  language String @default("en") @map("language")
+  headerType String @default("NONE") @map("header_type")
+  headerText String? @map("header_text")
+  headerMediaUrl String? @map("header_media_url")
+  headerFileName String? @map("header_file_name")
+  body String @map("body")
+  footerText String? @map("footer_text")
+  status String @default("DRAFT") @map("status")
+  isDefault Boolean @default(false) @map("is_default")
+  metaTemplateId String? @map("meta_template_id")
+  rejectionReason String? @map("rejection_reason")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("MessageTemplate_branch", fields: [branchId], references: [id])
+  @@unique([branchId, name, language])
+  @@index([branchId, purpose])
+  @@map("message_templates")
+}
+
+model QuickReply {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  title String @map("title")
+  shortcut String? @map("shortcut")
+  body String @map("body")
+  category String @default("General") @map("category")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("QuickReply_branch", fields: [branchId], references: [id])
+  @@index([branchId, title])
+  @@map("quick_replies")
+}
+
+model MessagingSettings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @unique @map("branch_id") @db.Uuid
+  whatsappEnabled Boolean @default(false) @map("whatsapp_enabled")
+  phoneNumberId String? @map("phone_number_id")
+  wabaId String? @map("waba_id")
+  accessToken String? @map("access_token")
+  appSecret String? @map("app_secret")
+  verifyToken String? @map("verify_token")
+  countryCode String @default("91") @map("country_code")
+  templateLanguage String @default("en") @map("template_language")
+  defaultTemplateName String? @map("default_template_name")
+  invoiceTemplateName String? @map("invoice_template_name")
+  receiptTemplateName String? @map("receipt_template_name")
+  reminderTemplateName String? @map("reminder_template_name")
+  autoSendInvoicePdf Boolean @default(true) @map("auto_send_invoice_pdf")
+  autoSendReceiptPdf Boolean @default(true) @map("auto_send_receipt_pdf")
+  autoSendDueReminder Boolean @default(false) @map("auto_send_due_reminder")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("MessagingSettings_branch", fields: [branchId], references: [id])
+  @@map("messaging_settings")
 }
 
 model Holiday {

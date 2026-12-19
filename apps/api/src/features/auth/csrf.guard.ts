@@ -1,10 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { APP_CONFIG } from '../../common/config/config.module.js';
 import type { Env } from '../../common/config/env.js';
 import { ForbiddenError } from '../../common/errors/domain-errors.js';
 import { CSRF_HEADER } from './auth.constants.js';
 import type { AuthenticatedRequest } from './auth.types.js';
+import { SKIP_CSRF_KEY } from './decorators.js';
 import { isValidCsrfToken } from './tokens.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -15,11 +17,19 @@ function sameOrigin(given: string | undefined, allowed: string): boolean {
 
 @Injectable()
 export class CsrfGuard implements CanActivate {
-  constructor(@Inject(APP_CONFIG) private readonly env: Env) {}
+  constructor(
+    @Inject(APP_CONFIG) private readonly env: Env,
+    @Inject(Reflector) private readonly reflector: Reflector,
+  ) {}
 
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     if (SAFE_METHODS.has(request.method)) return true;
+    const skipCsrf = this.reflector.getAllAndOverride<boolean>(SKIP_CSRF_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (skipCsrf) return true;
 
     if (!sameOrigin(request.headers.origin, this.env.WEB_ORIGIN)) {
       throw new ForbiddenError('This request did not come from the application');

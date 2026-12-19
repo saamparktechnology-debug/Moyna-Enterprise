@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   CancelInvoiceRequestSchema,
   ConvertQuotationRequestSchema,
@@ -43,6 +43,8 @@ import { TransactionService } from '../../common/prisma/transaction.service.js';
 import { STORAGE_SERVICE } from '../../common/storage/storage.service.js';
 import type { StorageService } from '../../common/storage/storage.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
+import { AUTO_MESSAGING_HOOK } from '../messaging/auto-messaging.token.js';
+import type { AutoMessagingHook } from '../messaging/auto-messaging.token.js';
 import { BatteriesService } from '../batteries/batteries.service.js';
 import { CommissionsService } from '../brokers/commissions.service.js';
 import { checkUploadedFile, FILE_EXTENSIONS } from '../brokers/uploads.js';
@@ -110,6 +112,9 @@ export class BillingService {
     @Inject(CommissionsService) private readonly commissions: CommissionsService,
     @Inject(QuotationsService) private readonly quotations: QuotationsService,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    @Optional()
+    @Inject(AUTO_MESSAGING_HOOK)
+    private readonly messaging?: AutoMessagingHook,
   ) {}
 
   // ---------- reading ----------
@@ -471,7 +476,7 @@ export class BillingService {
 
   async issue(auth: AuthContext, id: string, body: unknown): Promise<Invoice> {
     const input = IssueInvoiceRequestSchema.parse(body);
-    return this.transactions.run(async (tx) => {
+    const issued = await this.transactions.run(async (tx) => {
       // An invoice that delivers a quotation takes the customer first, then the invoice, as every path that touches both does.
       const peek = await tx.invoice.findUnique({
         where: { id },
@@ -584,6 +589,8 @@ export class BillingService {
       });
       return toInvoiceDto(row, auth);
     });
+    await this.messaging?.tryAutoSendDocument(auth, 'INVOICE', id);
+    return issued;
   }
 
   // ---------- cancelling ----------

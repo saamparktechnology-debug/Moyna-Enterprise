@@ -36,7 +36,7 @@ export class LoginOtpService {
 
   /** Makes a new pending sign-in for the user and sends the code. Any earlier pending one stops working. */
   async start(user: User, ipAddress: string | undefined): Promise<OtpChallengeResponse> {
-    const phone = this.phoneFor();
+    const phones = this.phonesFor();
     if (this.sender.sendsRealMessages) {
       const recent = await this.prisma.loginOtpChallenge.count({
         where: { userId: user.id, createdAt: { gt: new Date(Date.now() - HOUR_MS) } },
@@ -64,7 +64,7 @@ export class LoginOtpService {
       }),
     ]);
     try {
-      await this.sender.send({ phone, code, username: user.username });
+      await this.sendAll(phones, code, user.username);
     } catch (error) {
       await this.prisma.loginOtpChallenge.updateMany({
         where: { id, consumedAt: null },
@@ -72,7 +72,7 @@ export class LoginOtpService {
       });
       throw this.deliveryFailure(error);
     }
-    return this.describe(id, phone, now);
+    return this.describe(id, phones, now);
   }
 
   /** Sends a fresh code for a pending sign-in, at most {@link OTP_MAX_RESENDS} times and not more often than the cooldown. */
@@ -102,7 +102,7 @@ export class LoginOtpService {
     if (challenge.resendCount >= OTP_MAX_RESENDS)
       throw new TooManyRequestsError('Too many codes were requested. Sign in again.');
 
-    const phone = this.phoneFor();
+    const phones = this.phonesFor();
     const code = this.newCode();
     const sentAt = new Date(now);
     // The conditional update is what stops two quick clicks from sending two codes.
@@ -117,11 +117,11 @@ export class LoginOtpService {
     });
     if (moved.count !== 1) return null;
     try {
-      await this.sender.send({ phone, code, username: challenge.user.username });
+      await this.sendAll(phones, code, challenge.user.username);
     } catch (error) {
       throw this.deliveryFailure(error);
     }
-    return { user: challenge.user, response: this.describe(challenge.id, phone, sentAt) };
+    return { user: challenge.user, response: this.describe(challenge.id, phones, sentAt) };
   }
 
   /** Looks the code up. A wrong code is counted against the challenge; a right one is not yet used up. */
@@ -156,11 +156,11 @@ export class LoginOtpService {
     });
   }
 
-  private describe(challengeId: string, phone: string, sentAt: Date): OtpChallengeResponse {
+  private describe(challengeId: string, phones: string[], sentAt: Date): OtpChallengeResponse {
     return {
       otpRequired: true,
       challengeId,
-      phoneHint: phone ? maskPhone(phone) : 'your registered number',
+      phoneHint: phones.length > 0 ? phones.map(maskPhone).join(' & ') : 'your registered number',
       expiresInSeconds: Math.round(OTP_TTL_MS / 1000),
       resendAfterSeconds: Math.max(
         0,
@@ -169,17 +169,30 @@ export class LoginOtpService {
     };
   }
 
-  /** Where the code goes. A real SMS needs the number; development and tests can do without. */
-  private phoneFor(): string {
+  /** Where the code goes. A real SMS needs at least one number; development and tests can do without. */
+  private phonesFor(): string[] {
     const configured = this.env.SUPER_ADMIN_OTP_PHONE;
     if (!configured) {
       if (this.sender.sendsRealMessages)
         throw new BusinessRuleError(
           'Super Admin sign-in needs a phone number for the code. Set SUPER_ADMIN_OTP_PHONE on the server.',
         );
-      return '';
+      return [];
     }
-    return toInternationalPhone(configured, this.env.OTP_COUNTRY_CODE);
+    const list = configured
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((item) => toInternationalPhone(item, this.env.OTP_COUNTRY_CODE));
+    return [...new Set(list)];
+  }
+
+  private async sendAll(phones: string[], code: string, username: string): Promise<void> {
+    if (phones.length === 0) {
+      await this.sender.send({ phone: '', code, username });
+      return;
+    }
+    await Promise.all(phones.map((phone) => this.sender.send({ phone, code, username })));
   }
 
   private newCode(): string {

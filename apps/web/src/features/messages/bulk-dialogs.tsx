@@ -15,7 +15,7 @@ import { useCustomers } from '../customers/use-customers';
 import { ProblemAlert } from '../payments/payments-shared';
 import { describeError } from '../purchasing/purchasing-shared';
 import type { Problem } from '../purchasing/purchasing-shared';
-import { useMessageMutations, useMessagingStatus } from './use-messages';
+import { useCampaign, useMessageMutations, useMessagingStatus, useTemplates } from './use-messages';
 
 const VIA_LABEL: Record<string, string> = {
   TEXT: 'Message',
@@ -82,9 +82,13 @@ function ResultTable({ campaign }: { campaign: MessageCampaign }) {
                     label={
                       row.status === 'SENT'
                         ? 'Sent'
-                        : row.status === 'FAILED'
-                          ? 'Failed'
-                          : 'Waiting'
+                        : row.status === 'DELIVERED'
+                          ? 'Delivered'
+                          : row.status === 'READ'
+                            ? 'Read'
+                            : row.status === 'FAILED'
+                              ? 'Failed'
+                              : 'Waiting'
                     }
                   />
                   {row.via && row.status === 'SENT' ? (
@@ -114,7 +118,8 @@ export function CampaignDialog({
   onClose: () => void;
 }) {
   const sender = useCampaignSender();
-  const shown = sender.progress ?? campaign;
+  const detail = useCampaign(campaign.deliveries ? null : campaign.id);
+  const shown = sender.progress ?? detail.data ?? campaign;
   const [problem, setProblem] = useState<Problem | null>(null);
   const go = async (retryFailed: boolean) => {
     setProblem(null);
@@ -123,6 +128,32 @@ export function CampaignDialog({
     } catch (error) {
       setProblem(describeError(error));
     }
+  };
+  const exportCsv = () => {
+    const rows = shown.deliveries ?? [];
+    if (rows.length === 0) return;
+    const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = [
+      ['Name', 'To', 'Status', 'Via', 'Attempts', 'Error', 'Sent At'].join(','),
+      ...rows.map((d) =>
+        [
+          escape(d.recipientName),
+          escape(d.toAddress),
+          d.status,
+          d.via ?? '',
+          String(d.attempts),
+          escape(d.error ?? ''),
+          d.sentAt ?? '',
+        ].join(','),
+      ),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `campaign-${shown.id.slice(0, 8)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
   return (
     <Dialog open onOpenChange={(next) => (next ? undefined : onClose())}>
@@ -146,6 +177,11 @@ export function CampaignDialog({
           <ResultTable campaign={shown} />
         </div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
+          {(shown.deliveries?.length ?? 0) > 0 ? (
+            <Button variant="secondary" onClick={exportCsv}>
+              Export CSV
+            </Button>
+          ) : null}
           {shown.failed > 0 ? (
             <Button variant="secondary" disabled={sender.running} onClick={() => void go(true)}>
               Send the failed ones again
@@ -176,7 +212,8 @@ function CustomerChooser({
   error: string | undefined;
 }) {
   const [search, setSearch] = useState('');
-  const found = useCustomers({ page: 1, pageSize: 8, search, kycStatus: '' });
+  const [page, setPage] = useState(1);
+  const found = useCustomers({ page, pageSize: 8, search, kycStatus: '' });
   return (
     <FormField label="Customers" error={error} hint={`${chosen.size} chosen`}>
       {(props) => (
@@ -185,7 +222,10 @@ function CustomerChooser({
             {...props}
             value={search}
             placeholder="Search by name or phone"
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
           />
           <div
             className="max-h-40 space-y-1 overflow-y-auto rounded-md border bg-card p-2"
@@ -220,10 +260,12 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
   const { create, preview } = useMessageMutations();
   const sender = useCampaignSender();
   const [channel, setChannel] = useState<MessageChannel>('WHATSAPP');
+  const templates = useTemplates(channel === 'WHATSAPP');
   const [kind, setKind] = useState<Audience['kind']>('DUES');
   const [chosen, setChosen] = useState<Map<string, string>>(new Map());
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [templateName, setTemplateName] = useState('');
   const [counted, setCounted] = useState<BulkPreview | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -251,6 +293,7 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
       channel,
       audience: audience(),
       ...(channel === 'EMAIL' && subject.trim() ? { subject: subject.trim() } : {}),
+      ...(channel === 'WHATSAPP' && templateName ? { templateName } : {}),
       body: body.trim(),
     };
     const checked = CreateBulkMessageRequestSchema.safeParse(values);
@@ -396,6 +439,56 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
             </span>
           ) : null}
         </div>
+        {channel === 'WHATSAPP' ? (
+          <div className="sm:col-span-2">
+            {(() => {
+              const sendable = (templates.data?.items ?? []).filter(
+                (tpl) => tpl.status === 'APPROVED' && tpl.name !== 'hello_world',
+              );
+              const pendingCount = (templates.data?.items ?? []).filter(
+                (tpl) => tpl.status === 'PENDING',
+              ).length;
+              return (
+                <FormField
+                  label="WhatsApp template (optional)"
+                  hint={
+                    sendable.length === 0
+                      ? pendingCount > 0
+                        ? `${pendingCount} template(s) are pending Meta approval. Approved templates appear here automatically.`
+                        : 'No approved templates yet — create & submit templates in Templates & Replies.'
+                      : 'Selected template is used automatically for customers outside the 24-hour window.'
+                  }
+                >
+                  {(props) => (
+                    <Select
+                      {...props}
+                      value={templateName}
+                      onChange={(event) => {
+                        const name = event.target.value;
+                        setTemplateName(name);
+                        const found = sendable.find((t) => t.name === name);
+                        if (found) setBody(found.body);
+                      }}
+                    >
+                      <option value="">
+                        Custom message (uses default template if outside 24h)
+                      </option>
+                      {sendable.map((tpl) => (
+                        <option key={tpl.id} value={tpl.name}>
+                          {tpl.name} ({tpl.purpose}
+                          {tpl.headerType && tpl.headerType !== 'NONE'
+                            ? ` · ${tpl.headerType}`
+                            : ''}
+                          )
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </FormField>
+              );
+            })()}
+          </div>
+        ) : null}
         {channel === 'EMAIL' ? (
           <div className="sm:col-span-2">
             <FormField label="Subject" error={errors['subject']}>
@@ -440,7 +533,51 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
                       {entry.label.split(' (')[0]}
                     </Button>
                   ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setBody(
+                        'Dear {{name}}, this is a friendly reminder of your pending balance Rs. {{due}} with {{shop}}. Please pay at your earliest convenience.',
+                      )
+                    }
+                  >
+                    Due preset
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setBody(
+                        'Hello {{name}}, your e-rickshaw & battery service checkup is due. Visit {{shop}} showroom or reply to book a slot!',
+                      )
+                    }
+                  >
+                    Service preset
+                  </Button>
                 </div>
+                {body.trim() ? (
+                  <div className="mt-2 rounded-md border bg-muted/30 p-2.5 text-xs">
+                    <span className="font-semibold text-muted-foreground">Live preview: </span>
+                    {(() => {
+                      const activeTpl = templates.data?.items.find((t) => t.name === templateName);
+                      return activeTpl?.headerType && activeTpl.headerType !== 'NONE' ? (
+                        <span className="mb-1 block font-medium text-muted-foreground">
+                          [{activeTpl.headerType} header
+                          {activeTpl.headerFileName ? `: ${activeTpl.headerFileName}` : ''}]
+                        </span>
+                      ) : null;
+                    })()}
+                    <span className="whitespace-pre-wrap">
+                      {body
+                        .replace(/\{\{\s*name\s*\}\}/g, counted?.sampleNames[0] ?? 'Ravi Kumar')
+                        .replace(/\{\{\s*due\s*\}\}/g, '4,500.00')
+                        .replace(/\{\{\s*shop\s*\}\}/g, 'Moyna Enterprise')}
+                    </span>
+                  </div>
+                ) : null}
               </>
             )}
           </FormField>

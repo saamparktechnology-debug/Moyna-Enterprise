@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import {
   AddOptOutRequestSchema,
   CreateBulkMessageRequestSchema,
@@ -48,6 +48,7 @@ import {
   toWhatsAppNumber,
 } from './clients.js';
 import type { MailClient, WhatsAppClient } from './clients.js';
+import { MessagingWorkspaceService } from './messaging-workspace.service.js';
 
 /** How many people one "send" call reaches. The screen calls again until everyone is done. */
 export const BATCH_SIZE = 20;
@@ -65,6 +66,8 @@ const deliveryDto = (row: CampaignRow['deliveries'][number]): MessageDelivery =>
   error: row.error,
   attempts: row.attempts,
   sentAt: row.sentAt?.toISOString() ?? null,
+  deliveredAt: row.deliveredAt?.toISOString() ?? null,
+  readAt: row.readAt?.toISOString() ?? null,
 });
 
 function campaignDto(
@@ -81,6 +84,7 @@ function campaignDto(
     body: row.body,
     audience: row.audience,
     templateKey: row.templateKey as MessageTemplateKey,
+    templateName: row.templateName ?? null,
     createdAt: row.createdAt.toISOString(),
     createdByName: creator,
     total: counts.sent + counts.failed + counts.pending,
@@ -116,20 +120,30 @@ export class MessagingService {
     @Inject(BranchContextService) private readonly contexts: BranchContextService,
     @Inject(WHATSAPP_CLIENT) private readonly whatsapp: WhatsAppClient,
     @Inject(MAIL_CLIENT) private readonly mail: MailClient,
-    @Inject(BillingService) private readonly billing: BillingService,
-    @Inject(PaymentsService) private readonly payments: PaymentsService,
+    @Inject(forwardRef(() => BillingService)) private readonly billing: BillingService,
+    @Inject(forwardRef(() => PaymentsService)) private readonly payments: PaymentsService,
     @Inject(APP_CONFIG) private readonly env: Env,
+    @Inject(MessagingWorkspaceService) private readonly workspace: MessagingWorkspaceService,
   ) {}
 
-  status(): MessagingStatus {
+  async status(): Promise<MessagingStatus> {
+    const wa = await this.transactions.run(async (tx) => {
+      const context = this.contexts.require();
+      const branchId =
+        context.branchIds[0] ??
+        (await tx.branch.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id;
+      if (!branchId) return this.whatsapp;
+      const resolved = await this.workspace.resolveWhatsAppClient(tx, branchId);
+      return resolved.client;
+    });
     return {
       whatsapp: {
-        configured: this.whatsapp.configured,
+        configured: wa.configured,
         templates: {
-          general: this.whatsapp.hasTemplate('GENERAL'),
-          invoice: this.whatsapp.hasTemplate('INVOICE'),
-          receipt: this.whatsapp.hasTemplate('RECEIPT'),
-          reminder: this.whatsapp.hasTemplate('REMINDER'),
+          general: wa.hasTemplate('GENERAL'),
+          invoice: wa.hasTemplate('INVOICE'),
+          receipt: wa.hasTemplate('RECEIPT'),
+          reminder: wa.hasTemplate('REMINDER'),
         },
       },
       email: { configured: this.mail.configured, from: this.mail.from },
@@ -142,7 +156,7 @@ export class MessagingService {
   async preview(body: unknown): Promise<BulkPreview> {
     const input = PreviewBulkRequestSchema.parse(body);
     return this.transactions.run(async (tx) => {
-      const { people, optedOut } = await this.audience(tx, input.audience);
+      const { people, optedOut } = await this.audience(tx, input.audience, input.channel);
       const reachable = people.filter((person) => this.addressOf(person, input.channel) !== null);
       return {
         count: reachable.length,
@@ -158,7 +172,7 @@ export class MessagingService {
     const input = CreateBulkMessageRequestSchema.parse(body);
     const branchId = this.resolveBranch(input.branchId);
     return this.transactions.run(async (tx) => {
-      const { people, optedOut } = await this.audience(tx, input.audience);
+      const { people, optedOut } = await this.audience(tx, input.audience, input.channel);
       const reachable = people.filter((person) => this.addressOf(person, input.channel) !== null);
       if (reachable.length === 0)
         throw new BusinessRuleError('There is no one to send this to', [
@@ -183,6 +197,7 @@ export class MessagingService {
           audience: this.describe(input.audience, reachable.length),
           // A reminder to people who owe money has its own template; everything else uses the general one.
           templateKey: input.audience.kind === 'DUES' ? 'REMINDER' : 'GENERAL',
+          templateName: input.templateName ?? null,
           createdBy: auth.userId,
           updatedBy: auth.userId,
         },
@@ -225,7 +240,7 @@ export class MessagingService {
    * nothing is waiting, so a long list never holds one request for long.
    */
   async send(auth: AuthContext, id: string): Promise<MessageCampaign> {
-    const { campaign, waiting } = await this.transactions.run(async (tx) => {
+    const { campaign, waiting, wa, tpl } = await this.transactions.run(async (tx) => {
       const found = await tx.messageCampaign.findUnique({ where: { id } });
       if (!found) throw new NotFoundError('Message campaign', id);
       const rows = await tx.messageDelivery.findMany({
@@ -233,10 +248,31 @@ export class MessagingService {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: BATCH_SIZE,
       });
-      return { campaign: found, waiting: rows };
+      const resolvedWa = await this.workspace.resolveWhatsAppClient(tx, found.branchId);
+      const templateRow = found.templateName
+        ? await tx.messageTemplate.findFirst({
+            where: { branchId: found.branchId, name: found.templateName },
+            select: {
+              language: true,
+              body: true,
+              headerType: true,
+              headerMediaUrl: true,
+              headerFileName: true,
+            },
+          })
+        : null;
+      return { campaign: found, waiting: rows, wa: resolvedWa, tpl: templateRow };
     });
     for (const delivery of waiting) {
-      const result = await this.attempt(campaign, delivery);
+      let document: { bytes: Buffer; fileName: string; mimeType: string } | undefined;
+      if (delivery.documentKind && delivery.documentId) {
+        const file =
+          delivery.documentKind === 'INVOICE'
+            ? await this.billing.pdf(delivery.documentId)
+            : await this.payments.receipt(delivery.documentId);
+        document = { bytes: file.body, fileName: file.fileName, mimeType: 'application/pdf' };
+      }
+      const result = await this.attempt(campaign, delivery, document, wa, tpl ?? undefined);
       await this.transactions.run(async (tx) => {
         await tx.messageDelivery.update({
           where: { id: delivery.id },
@@ -281,7 +317,19 @@ export class MessagingService {
   async listCampaigns(rawQuery: unknown): Promise<MessageCampaignListResponse> {
     const query = MessageCampaignListQuerySchema.parse(rawQuery);
     return this.transactions.run(async (tx) => {
-      const where: Prisma.MessageCampaignWhereInput = query.kind ? { kind: query.kind } : {};
+      const where: Prisma.MessageCampaignWhereInput = {
+        ...(query.kind ? { kind: query.kind } : {}),
+        ...(query.channel ? { channel: query.channel } : {}),
+        ...(query.q
+          ? {
+              OR: [
+                { body: { contains: query.q, mode: 'insensitive' } },
+                { subject: { contains: query.q, mode: 'insensitive' } },
+                { audience: { contains: query.q, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      };
       const [rows, total] = await Promise.all([
         tx.messageCampaign.findMany({
           where,
@@ -399,11 +447,19 @@ export class MessagingService {
       });
       return { campaign, delivery };
     });
-    const result = await this.attempt(created.campaign, created.delivery, {
-      bytes: file.body,
-      fileName: file.fileName,
-      mimeType: 'application/pdf',
-    });
+    const wa = await this.transactions.run((tx) =>
+      this.workspace.resolveWhatsAppClient(tx, created.campaign.branchId),
+    );
+    const result = await this.attempt(
+      created.campaign,
+      created.delivery,
+      {
+        bytes: file.body,
+        fileName: file.fileName,
+        mimeType: 'application/pdf',
+      },
+      wa,
+    );
     await this.transactions.run(async (tx) => {
       await tx.messageDelivery.update({
         where: { id: created.delivery.id },
@@ -423,6 +479,64 @@ export class MessagingService {
       });
     });
     return this.transactions.run((tx) => this.present(tx, created.campaign.id));
+  }
+
+  /**
+   * Automatically sends an Invoice or Payment Receipt PDF on WhatsApp after purchase/payment,
+   * if enabled in MessagingSettings and WhatsApp is configured. Never throws or blocks billing/payments.
+   */
+  async tryAutoSendDocument(
+    auth: AuthContext,
+    kind: 'INVOICE' | 'RECEIPT',
+    id: string,
+  ): Promise<void> {
+    try {
+      const check = await this.transactions.run(async (tx) => {
+        const doc =
+          kind === 'INVOICE'
+            ? await tx.invoice.findUnique({
+                where: { id },
+                select: { branchId: true, customer: { select: { phone: true } } },
+              })
+            : await tx.payment.findUnique({
+                where: { id },
+                select: { branchId: true, customer: { select: { phone: true } } },
+              });
+        if (!doc?.customer.phone) return { shouldSend: false };
+        const settings = await tx.messagingSettings.findUnique({
+          where: { branchId: doc.branchId },
+        });
+        const enabled =
+          kind === 'INVOICE'
+            ? (settings?.autoSendInvoicePdf ?? true)
+            : (settings?.autoSendReceiptPdf ?? true);
+        if (!enabled) return { shouldSend: false };
+        const wa = await this.workspace.resolveWhatsAppClient(tx, doc.branchId);
+        if (!wa.client.configured) return { shouldSend: false };
+        try {
+          toWhatsAppNumber(doc.customer.phone, wa.countryCode);
+        } catch {
+          return { shouldSend: false };
+        }
+        return { shouldSend: true };
+      });
+      if (!check.shouldSend) return;
+      await this.sendDocument(auth, { kind, id, channel: 'WHATSAPP' });
+    } catch (error) {
+      // Auto-send must never interrupt invoice issuing or payment recording.
+      console.error('[AutoMessaging] failed', kind, id, error);
+    }
+  }
+
+  /** Creates and sends the first batch of a WhatsApp due-reminder campaign to all customers with dues. */
+  async sendDueReminders(auth: AuthContext, branchId?: string): Promise<MessageCampaign> {
+    const campaign = await this.createBulk(auth, {
+      ...(branchId ? { branchId } : {}),
+      channel: 'WHATSAPP',
+      audience: { kind: 'DUES' },
+      body: 'Dear {{name}}, this is a reminder that you have an outstanding balance of Rs. {{due}} with {{shop}}. Please pay at your earliest convenience.',
+    });
+    return this.send(auth, campaign.id);
   }
 
   // ---------- opt-outs ----------
@@ -502,9 +616,22 @@ export class MessagingService {
 
   /** One send, by the channel of the campaign. Never throws: the result says what happened. */
   private async attempt(
-    campaign: { channel: string; subject: string | null; templateKey: string },
+    campaign: {
+      channel: string;
+      subject: string | null;
+      templateKey: string;
+      templateName?: string | null;
+    },
     delivery: { toAddress: string; text: string },
     document?: { bytes: Buffer; fileName: string; mimeType: string },
+    wa?: { client: WhatsAppClient; countryCode: string },
+    tpl?: {
+      language: string;
+      body: string;
+      headerType?: string;
+      headerMediaUrl?: string | null;
+      headerFileName?: string | null;
+    },
   ): Promise<
     | { ok: true; via: 'TEXT' | 'DOCUMENT' | 'TEMPLATE' | 'EMAIL'; messageId: string }
     | { ok: false; error: string; permanent: boolean }
@@ -519,25 +646,48 @@ export class MessagingService {
         });
         return { ok: true, via: 'EMAIL', messageId: sent.messageId };
       }
-      const to = toWhatsAppNumber(delivery.toAddress, this.env.WHATSAPP_COUNTRY_CODE);
+      const whatsappClient = wa?.client ?? this.whatsapp;
+      const countryCode = wa?.countryCode ?? this.env.WHATSAPP_COUNTRY_CODE;
+      const to = toWhatsAppNumber(delivery.toAddress, countryCode);
       try {
         if (document) {
-          const sent = await this.whatsapp.sendDocument(to, document, delivery.text);
+          const sent = await whatsappClient.sendDocument(to, document, delivery.text);
           return { ok: true, via: 'DOCUMENT', messageId: sent.messageId };
         }
-        const sent = await this.whatsapp.sendText(to, delivery.text);
+        const sent = await whatsappClient.sendText(to, delivery.text);
         return { ok: true, via: 'TEXT', messageId: sent.messageId };
       } catch (error) {
         if (!(error instanceof OutsideWindowError)) throw error;
         // The customer has not written in the last 24 hours: only a template may be sent to them.
         const key = campaign.templateKey as MessageTemplateKey;
-        if (!this.whatsapp.hasTemplate(key))
+        const overrideName = campaign.templateName ?? undefined;
+        if (!overrideName && !whatsappClient.hasTemplate(key))
           return {
             ok: false,
             permanent: true,
             error: `The customer has not written to you on WhatsApp in the last 24 hours, so only a template message can be sent, and no template is set up (${TEMPLATE_SETTINGS[key]})`,
           };
-        const sent = await this.whatsapp.sendTemplate(to, delivery.text, key);
+        const headerMedia =
+          tpl &&
+          (tpl.headerType === 'IMAGE' ||
+            tpl.headerType === 'VIDEO' ||
+            tpl.headerType === 'DOCUMENT') &&
+          tpl.headerMediaUrl
+            ? {
+                type: tpl.headerType as 'IMAGE' | 'VIDEO' | 'DOCUMENT',
+                url: tpl.headerMediaUrl,
+                ...(tpl.headerFileName ? { fileName: tpl.headerFileName } : {}),
+              }
+            : undefined;
+        const sent = await whatsappClient.sendTemplate(
+          to,
+          delivery.text,
+          key,
+          overrideName,
+          tpl?.language,
+          tpl?.body,
+          headerMedia,
+        );
         return { ok: true, via: 'TEMPLATE', messageId: sent.messageId };
       }
     } catch (error) {
@@ -553,6 +703,7 @@ export class MessagingService {
   private async audience(
     tx: TxClient,
     audience: Audience,
+    channel: MessageChannel = 'WHATSAPP',
   ): Promise<{
     people: { id: string; name: string; phone: string; email: string | null; due: string }[];
     optedOut: number;
@@ -589,8 +740,11 @@ export class MessagingService {
       .filter((customer) => !stopped.has(customer.id))
       .map((customer) => ({ ...customer, due: owed.get(customer.id) ?? '0.00' }))
       .filter((customer) => {
-        // One person with two records, or two people sharing a number, is messaged once.
-        const key = customer.phone.replace(/\D/g, '').slice(-10) || customer.id;
+        // Deduplicate by destination address for the chosen channel so Email doesn't drop distinct emails sharing a phone.
+        const key =
+          channel === 'EMAIL'
+            ? customer.email?.trim().toLowerCase() || customer.id
+            : customer.phone.replace(/\D/g, '').slice(-10) || customer.id;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -672,9 +826,10 @@ export class MessagingService {
     });
     for (const row of grouped) {
       const entry = result.get(row.campaignId) ?? { sent: 0, failed: 0, pending: 0 };
-      if (row.status === 'SENT') entry.sent = row._count._all;
-      else if (row.status === 'FAILED') entry.failed = row._count._all;
-      else entry.pending = row._count._all;
+      if (row.status === 'SENT' || row.status === 'DELIVERED' || row.status === 'READ')
+        entry.sent += row._count._all;
+      else if (row.status === 'FAILED') entry.failed += row._count._all;
+      else entry.pending += row._count._all;
       result.set(row.campaignId, entry);
     }
     return result;

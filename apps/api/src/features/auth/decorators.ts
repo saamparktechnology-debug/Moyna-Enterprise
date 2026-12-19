@@ -7,9 +7,13 @@ export const PUBLIC_KEY = 'auth:public';
 export const AUTHENTICATED_KEY = 'auth:authenticated';
 export const PERMISSIONS_KEY = 'auth:permissions';
 export const ALLOW_PASSWORD_CHANGE_KEY = 'auth:allow-password-change';
+export const SKIP_CSRF_KEY = 'auth:skip-csrf';
 
 /** The endpoint needs no sign-in. Use sparingly: health checks and the login routes. */
 export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(PUBLIC_KEY, true);
+
+/** Skips browser Origin/CSRF checks for server-to-server webhooks that use their own signature verification. */
+export const SkipCsrf = (): MethodDecorator & ClassDecorator => SetMetadata(SKIP_CSRF_KEY, true);
 
 /** Any signed-in user may call the endpoint; it is not tied to a permission. */
 export const Authenticated = (): MethodDecorator & ClassDecorator =>
