@@ -522,7 +522,7 @@ export class MessagingWorkspaceService {
     const { existing, wabaId, accessToken } = await this.transactions.run(async (tx) => {
       const tpl = await tx.messageTemplate.findUnique({ where: { id } });
       if (!tpl) throw new NotFoundError('Message template', id);
-      const settings = await tx.messagingSettings.findUnique({ where: { branchId: tpl.branchId } });
+      const settings = await this.findSettingsForBranch(tx, tpl.branchId);
       return {
         existing: tpl,
         wabaId: settings?.wabaId ?? null,
@@ -547,7 +547,7 @@ export class MessagingWorkspaceService {
     const { template, wabaId, accessToken } = await this.transactions.run(async (tx) => {
       const tpl = await tx.messageTemplate.findUnique({ where: { id } });
       if (!tpl) throw new NotFoundError('Message template', id);
-      const settings = await tx.messagingSettings.findUnique({ where: { branchId: tpl.branchId } });
+      const settings = await this.findSettingsForBranch(tx, tpl.branchId);
       return {
         template: tpl,
         wabaId: settings?.wabaId ?? null,
@@ -643,7 +643,7 @@ export class MessagingWorkspaceService {
   ): Promise<MessageTemplateListResponse> {
     const { resolvedBranch, wabaId, accessToken } = await this.transactions.run(async (tx) => {
       const bId = await this.resolveBranchId(tx, branchId);
-      const settings = await tx.messagingSettings.findUnique({ where: { branchId: bId } });
+      const settings = await this.findSettingsForBranch(tx, bId);
       return {
         resolvedBranch: bId,
         wabaId: settings?.wabaId ?? null,
@@ -697,6 +697,9 @@ export class MessagingWorkspaceService {
             ? item.category
             : 'UTILITY';
 
+        const rejectionReason =
+          item.rejected_reason && item.rejected_reason !== 'NONE' ? item.rejected_reason : null;
+
         await tx.messageTemplate.upsert({
           where: {
             branchId_name_language: {
@@ -708,7 +711,7 @@ export class MessagingWorkspaceService {
           update: {
             status: normalizedStatus,
             metaTemplateId: item.id ?? null,
-            rejectionReason: item.rejected_reason ?? null,
+            rejectionReason,
             updatedBy: auth.userId,
           },
           create: {
@@ -722,7 +725,7 @@ export class MessagingWorkspaceService {
             footerText,
             status: normalizedStatus,
             metaTemplateId: item.id ?? null,
-            rejectionReason: item.rejected_reason ?? null,
+            rejectionReason,
             createdBy: auth.userId,
             updatedBy: auth.userId,
           },

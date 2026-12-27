@@ -157,7 +157,7 @@ export function TemplatesPanel() {
                       }
                       label={row.status}
                     />
-                    {row.rejectionReason ? (
+                    {row.rejectionReason && row.rejectionReason !== 'NONE' ? (
                       <span className="mt-1 block max-w-48 text-xs text-destructive">
                         {row.rejectionReason}
                       </span>
