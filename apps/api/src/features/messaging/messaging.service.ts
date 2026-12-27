@@ -40,6 +40,7 @@ import { PaymentsService } from '../payments/payments.service.js';
 import { loadCompanyProfile } from '../settings/company-profile.js';
 import { userNames } from '../hr/hr.shared.js';
 import {
+  CloudWhatsAppClient,
   MAIL_CLIENT,
   OutsideWindowError,
   PermanentSendError,
@@ -795,6 +796,12 @@ export class MessagingService {
       const countryCode = wa?.countryCode ?? this.env.WHATSAPP_COUNTRY_CODE;
       const to = toWhatsAppNumber(delivery.toAddress, countryCode);
       try {
+        if (
+          whatsappClient instanceof CloudWhatsAppClient &&
+          !(await this.isWindowOpen(delivery.toAddress))
+        ) {
+          throw new OutsideWindowError('Outside 24-hour customer service window');
+        }
         if (document) {
           const sent = await whatsappClient.sendDocument(to, document, delivery.text);
           return { ok: true, via: 'DOCUMENT', messageId: sent.messageId };
@@ -862,6 +869,20 @@ export class MessagingService {
         error: error instanceof Error ? error.message : String(error),
       };
     }
+  }
+
+  private async isWindowOpen(phone: string): Promise<boolean> {
+    const last10 = phone.replace(/\D/g, '').slice(-10);
+    if (!last10) return false;
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.is_super', 'true', true)`;
+      const open = await tx.messageThread.findFirst({
+        where: { phone: { endsWith: last10 }, lastInboundAt: { gte: cutoff } },
+        select: { id: true },
+      });
+      return Boolean(open);
+    });
   }
 
   /** The customers or leads an audience means, each with what they owe. */

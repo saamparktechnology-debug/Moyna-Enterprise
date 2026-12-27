@@ -876,9 +876,18 @@ export class MessagingWorkspaceService {
 
   // ---------- 2-Way Inbox ----------
 
+  private async runInboxTx<T>(fn: (tx: TxClient) => Promise<T>): Promise<T> {
+    return this.transactions.run(async (tx) => {
+      if (this.contexts.require().isSuperAdmin) {
+        await tx.$queryRaw`SELECT set_config('app.is_super', 'true', true)`;
+      }
+      return fn(tx);
+    });
+  }
+
   async listThreads(rawQuery: unknown, branchId?: string): Promise<ThreadListResponse> {
     const query = ThreadListQuerySchema.parse(rawQuery);
-    return this.transactions.run(async (tx) => {
+    return this.runInboxTx(async (tx) => {
       const where: Prisma.MessageThreadWhereInput = {
         ...(branchId ? { branchId } : {}),
         ...(query.status ? { status: query.status } : {}),
@@ -955,7 +964,7 @@ export class MessagingWorkspaceService {
   }
 
   async getThread(id: string): Promise<MessageThread> {
-    return this.transactions.run(async (tx) => {
+    return this.runInboxTx(async (tx) => {
       const thread = await tx.messageThread.findUnique({
         where: { id },
         include: {
@@ -993,7 +1002,7 @@ export class MessagingWorkspaceService {
 
   async updateThread(auth: AuthContext, id: string, body: unknown): Promise<MessageThread> {
     const input = UpdateThreadRequestSchema.parse(body);
-    return this.transactions.run(async (tx) => {
+    return this.runInboxTx(async (tx) => {
       const existing = await tx.messageThread.findUnique({ where: { id } });
       if (!existing) throw new NotFoundError('Message thread', id);
       const updated = await tx.messageThread.update({
@@ -1010,7 +1019,7 @@ export class MessagingWorkspaceService {
 
   async sendThreadMessage(auth: AuthContext, id: string, body: unknown): Promise<ThreadMessage> {
     const input = SendThreadMessageRequestSchema.parse(body);
-    const context = await this.transactions.run(async (tx) => {
+    const context = await this.runInboxTx(async (tx) => {
       const thread = await tx.messageThread.findUnique({ where: { id } });
       if (!thread) throw new NotFoundError('Message thread', id);
       const { client, countryCode } = await this.resolveWhatsAppClient(tx, thread.branchId);
@@ -1070,7 +1079,7 @@ export class MessagingWorkspaceService {
       );
     }
 
-    return this.transactions.run(async (tx) => {
+    return this.runInboxTx(async (tx) => {
       const now = new Date();
       const created = await tx.threadMessage.create({
         data: {
@@ -1122,7 +1131,7 @@ export class MessagingWorkspaceService {
         ? 'VIDEO'
         : 'DOCUMENT';
 
-    const context = await this.transactions.run(async (tx) => {
+    const context = await this.runInboxTx(async (tx) => {
       const thread = await tx.messageThread.findUnique({ where: { id } });
       if (!thread) throw new NotFoundError('Message thread', id);
       const { client, countryCode } = await this.resolveWhatsAppClient(tx, thread.branchId);
@@ -1150,7 +1159,7 @@ export class MessagingWorkspaceService {
       );
     }
 
-    return this.transactions.run(async (tx) => {
+    return this.runInboxTx(async (tx) => {
       const now = new Date();
       const bodyText = params.caption?.trim() || `[${kind}: ${params.fileName}]`;
       const created = await tx.threadMessage.create({
