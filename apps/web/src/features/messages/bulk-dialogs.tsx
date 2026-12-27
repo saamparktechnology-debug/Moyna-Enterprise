@@ -273,6 +273,23 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
   const ready =
     channel === 'WHATSAPP' ? status.data?.whatsapp.configured : status.data?.email.configured;
 
+  const autoSelectForAudience = (nextKind: Audience['kind']) => {
+    const sendable = (templates.data?.items ?? []).filter(
+      (tpl) => tpl.status === 'APPROVED' && tpl.name !== 'hello_world',
+    );
+    const wantedPurpose = nextKind === 'DUES' ? 'REMINDER' : 'GENERAL';
+    const match =
+      (nextKind === 'LEADS' ? sendable.find((t) => t.name === 'moyna_lead_followup') : undefined) ??
+      sendable.find((t) => t.purpose === wantedPurpose) ??
+      sendable[0];
+    if (match) {
+      setTemplateName(match.name);
+      setBody(match.body);
+    } else {
+      setTemplateName('');
+    }
+  };
+
   const audience = (): Audience =>
     kind === 'SELECTED' ? { kind, customerIds: [...chosen.keys()] } : { kind };
 
@@ -396,12 +413,15 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
               {...props}
               value={kind}
               onChange={(event) => {
-                setKind(event.target.value as Audience['kind']);
+                const nextKind = event.target.value as Audience['kind'];
+                setKind(nextKind);
                 setCounted(null);
+                if (channel === 'WHATSAPP') autoSelectForAudience(nextKind);
               }}
             >
               <option value="DUES">Customers who owe money</option>
               <option value="ALL">All customers</option>
+              <option value="LEADS">All leads</option>
               <option value="SELECTED">Customers I choose</option>
             </Select>
           )}
@@ -551,11 +571,35 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
                     size="sm"
                     onClick={() =>
                       setBody(
+                        'Hello {{name}}, thank you for your inquiry at {{shop}}! Visit our showroom for a test ride & best e-rickshaw offers.',
+                      )
+                    }
+                  >
+                    Lead follow-up
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setBody(
                         'Hello {{name}}, your e-rickshaw & battery service checkup is due. Visit {{shop}} showroom or reply to book a slot!',
                       )
                     }
                   >
                     Service preset
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setBody(
+                        'Special festive offer at {{shop}}! Dear {{name}}, upgrade your e-rickshaw or battery with easy exchange & finance.',
+                      )
+                    }
+                  >
+                    Festival offer
                   </Button>
                 </div>
                 {body.trim() ? (

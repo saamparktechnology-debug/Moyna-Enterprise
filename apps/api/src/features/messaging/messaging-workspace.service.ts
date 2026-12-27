@@ -1,5 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional, forwardRef } from '@nestjs/common';
 import {
   MessageTemplateListResponseSchema,
   QuickReplyListResponseSchema,
@@ -42,6 +42,8 @@ import { STORAGE_SERVICE } from '../../common/storage/storage.service.js';
 import type { StorageService } from '../../common/storage/storage.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { balancesSql } from '../payments/balances.js';
+import { AUTO_MESSAGING_HOOK } from './auto-messaging.token.js';
+import type { AutoMessagingHook } from './auto-messaging.token.js';
 import {
   CloudWhatsAppClient,
   WHATSAPP_CLIENT,
@@ -181,6 +183,17 @@ const DEFAULT_DEALERSHIP_TEMPLATES = [
     status: 'DRAFT',
     isDefault: true,
   },
+  {
+    name: 'moyna_lead_followup',
+    purpose: 'GENERAL',
+    category: 'UTILITY',
+    language: 'en',
+    headerText: 'Moyna Enterprise Showroom',
+    body: 'Hello, {{1}} Visit Moyna Enterprise for a test ride and best e-rickshaw offers.',
+    footerText: 'E-Rickshaw · Batteries · Spare Parts',
+    status: 'DRAFT',
+    isDefault: false,
+  },
 ] as const;
 
 const DEFAULT_QUICK_REPLIES = [
@@ -220,6 +233,9 @@ export class MessagingWorkspaceService {
     @Inject(WHATSAPP_CLIENT) private readonly envWhatsApp: WhatsAppClient,
     @Inject(APP_CONFIG) private readonly env: Env,
     @Inject(STORAGE_SERVICE) private readonly storage: StorageService,
+    @Optional()
+    @Inject(forwardRef(() => AUTO_MESSAGING_HOOK))
+    private readonly autoMessaging?: AutoMessagingHook,
   ) {}
 
   private async resolveBranchId(tx: TxClient, requested?: string): Promise<string> {
@@ -233,7 +249,10 @@ export class MessagingWorkspaceService {
     ]);
   }
 
-  private async findSettingsForBranch(tx: TxClient, branchId: string) {
+  private async findSettingsForBranch(
+    tx: Pick<TxClient, 'messagingSettings'>,
+    branchId: string,
+  ) {
     const direct = await tx.messagingSettings.findUnique({ where: { branchId } });
     if (direct) return direct;
     // Fall back to the primary/company WhatsApp settings when a branch uses the shared WhatsApp number.
@@ -251,7 +270,7 @@ export class MessagingWorkspaceService {
    * falls back to the shared company WhatsApp settings, and finally to the environment-configured WHATSAPP_CLIENT.
    */
   async resolveWhatsAppClient(
-    tx: TxClient,
+    tx: Pick<TxClient, 'messagingSettings'>,
     branchId: string,
   ): Promise<{ client: WhatsAppClient; countryCode: string }> {
     const settings = await this.findSettingsForBranch(tx, branchId);
@@ -1321,6 +1340,9 @@ export class MessagingWorkspaceService {
       }>;
     }>;
 
+    const inboundFollowups: Array<{ branchId: string; customerId: string | null; phone: string }> =
+      [];
+
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.is_super', 'true', true)`;
       for (const entry of entries) {
@@ -1471,10 +1493,23 @@ export class MessagingWorkspaceService {
                 deliveredAt: msgTime,
               },
             });
+            inboundFollowups.push({
+              branchId,
+              customerId: thread.customerId,
+              phone: thread.phone,
+            });
           }
         }
       }
     });
+
+    for (const item of inboundFollowups) {
+      await this.autoMessaging?.deliverPendingDocumentsForCustomer?.(
+        item.branchId,
+        item.customerId,
+        item.phone,
+      );
+    }
 
     return { received: true };
   }

@@ -29,6 +29,7 @@ import {
   ValidationFailedError,
 } from '../../common/errors/domain-errors.js';
 import { buildPage, toSkipTake } from '../../common/pagination/pagination.js';
+import { PrismaService } from '../../common/prisma/prisma.service.js';
 import type { TxClient } from '../../common/prisma/scoped-prisma.service.js';
 import { TransactionService } from '../../common/prisma/transaction.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
@@ -116,6 +117,7 @@ export function renderMessage(
 export class MessagingService {
   constructor(
     @Inject(TransactionService) private readonly transactions: TransactionService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(BranchContextService) private readonly contexts: BranchContextService,
     @Inject(WHATSAPP_CLIENT) private readonly whatsapp: WhatsAppClient,
@@ -206,7 +208,7 @@ export class MessagingService {
         data: reachable.map((person) => ({
           branchId,
           campaignId: campaign.id,
-          customerId: person.id,
+          customerId: person.customerId,
           recipientName: person.name,
           toAddress: this.addressOf(person, input.channel) as string,
           text: renderMessage(input.body, {
@@ -447,9 +449,22 @@ export class MessagingService {
       });
       return { campaign, delivery };
     });
-    const wa = await this.transactions.run((tx) =>
-      this.workspace.resolveWhatsAppClient(tx, created.campaign.branchId),
-    );
+    const { wa, docTpl } = await this.transactions.run(async (tx) => {
+      const resolvedWa = await this.workspace.resolveWhatsAppClient(tx, created.campaign.branchId);
+      const approvedDocTpl =
+        input.channel === 'WHATSAPP'
+          ? await tx.messageTemplate.findFirst({
+              where: {
+                branchId: created.campaign.branchId,
+                purpose: input.kind,
+                headerType: 'DOCUMENT',
+                status: 'APPROVED',
+              },
+              select: { name: true, language: true },
+            })
+          : null;
+      return { wa: resolvedWa, docTpl: approvedDocTpl };
+    });
     const result = await this.attempt(
       created.campaign,
       created.delivery,
@@ -459,6 +474,7 @@ export class MessagingService {
         mimeType: 'application/pdf',
       },
       wa,
+      docTpl ? { language: docTpl.language, body: '', docTemplateName: docTpl.name } : undefined,
     );
     await this.transactions.run(async (tx) => {
       await tx.messageDelivery.update({
@@ -525,6 +541,68 @@ export class MessagingService {
     } catch (error) {
       // Auto-send must never interrupt invoice issuing or payment recording.
       console.error('[AutoMessaging] failed', kind, id, error);
+    }
+  }
+
+  /**
+   * When a customer replies to an outside-24h template, their 24h window opens — automatically send
+   * any recent Invoice/Receipt PDF that had fallen back to a text-only template.
+   */
+  async deliverPendingDocumentsForCustomer(
+    branchId: string,
+    customerId: string | null,
+    phone: string,
+  ): Promise<void> {
+    try {
+      const last10 = phone.replace(/\D/g, '').slice(-10);
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const { pending, wa } = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT set_config('app.is_super', 'true', true)`;
+        const rows = await tx.messageDelivery.findMany({
+          where: {
+            branchId,
+            via: 'TEMPLATE',
+            documentKind: { in: ['INVOICE', 'RECEIPT'] },
+            documentId: { not: null },
+            createdAt: { gte: sevenDaysAgo },
+            OR: [
+              ...(customerId ? [{ customerId }] : []),
+              ...(last10 ? [{ toAddress: { endsWith: last10 } }] : []),
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 3,
+        });
+        const resolvedWa = await this.workspace.resolveWhatsAppClient(
+          tx as unknown as TxClient,
+          branchId,
+        );
+        return { pending: rows, wa: resolvedWa };
+      });
+      if (!wa.client.configured || pending.length === 0) return;
+
+      for (const delivery of pending) {
+        if (!delivery.documentId || !delivery.documentKind) continue;
+        const file =
+          delivery.documentKind === 'INVOICE'
+            ? await this.billing.pdf(delivery.documentId)
+            : await this.payments.receipt(delivery.documentId);
+        const to = toWhatsAppNumber(delivery.toAddress, wa.countryCode);
+        const sent = await wa.client.sendDocument(
+          to,
+          { bytes: file.body, fileName: file.fileName, mimeType: 'application/pdf' },
+          delivery.text,
+        );
+        await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT set_config('app.is_super', 'true', true)`;
+          await tx.messageDelivery.update({
+            where: { id: delivery.id },
+            data: { via: 'DOCUMENT', providerMessageId: sent.messageId, sentAt: new Date() },
+          });
+        });
+      }
+    } catch (error) {
+      console.error('[AutoMessaging] deliverPendingDocumentsForCustomer failed', error);
     }
   }
 
@@ -631,6 +709,7 @@ export class MessagingService {
       headerType?: string;
       headerMediaUrl?: string | null;
       headerFileName?: string | null;
+      docTemplateName?: string;
     },
   ): Promise<
     | { ok: true; via: 'TEXT' | 'DOCUMENT' | 'TEMPLATE' | 'EMAIL'; messageId: string }
@@ -660,6 +739,16 @@ export class MessagingService {
         if (!(error instanceof OutsideWindowError)) throw error;
         // The customer has not written in the last 24 hours: only a template may be sent to them.
         const key = campaign.templateKey as MessageTemplateKey;
+        if (document && tpl?.docTemplateName) {
+          const sent = await whatsappClient.sendDocumentTemplate(
+            to,
+            document,
+            delivery.text,
+            tpl.docTemplateName,
+            tpl.language,
+          );
+          return { ok: true, via: 'DOCUMENT', messageId: sent.messageId };
+        }
         const overrideName = campaign.templateName ?? undefined;
         if (!overrideName && !whatsappClient.hasTemplate(key))
           return {
@@ -699,15 +788,68 @@ export class MessagingService {
     }
   }
 
-  /** The customers an audience means, each with what they owe. */
+  /** The customers or leads an audience means, each with what they owe. */
   private async audience(
     tx: TxClient,
     audience: Audience,
     channel: MessageChannel = 'WHATSAPP',
   ): Promise<{
-    people: { id: string; name: string; phone: string; email: string | null; due: string }[];
+    people: {
+      id: string;
+      customerId: string | null;
+      name: string;
+      phone: string;
+      email: string | null;
+      due: string;
+    }[];
     optedOut: number;
   }> {
+    if (audience.kind === 'LEADS') {
+      const leads = await tx.lead.findMany({
+        where: { stage: { notIn: ['WON', 'LOST'] } },
+        select: {
+          id: true,
+          customerId: true,
+          name: true,
+          phone: true,
+          customer: { select: { email: true } },
+        },
+        orderBy: { name: 'asc' },
+      });
+      const linkedCustomerIds = leads.map((l) => l.customerId).filter((id): id is string => Boolean(id));
+      const stopped = new Set(
+        linkedCustomerIds.length > 0
+          ? (
+              await tx.messageOptOut.findMany({
+                where: { customerId: { in: linkedCustomerIds } },
+                select: { customerId: true },
+              })
+            ).map((row) => row.customerId)
+          : [],
+      );
+      const seen = new Set<string>();
+      const people = leads
+        .filter((lead) => !lead.customerId || !stopped.has(lead.customerId))
+        .map((lead) => ({
+          id: lead.id,
+          customerId: lead.customerId,
+          name: lead.name,
+          phone: lead.phone,
+          email: lead.customer?.email ?? null,
+          due: '0.00',
+        }))
+        .filter((person) => {
+          const key =
+            channel === 'EMAIL'
+              ? person.email?.trim().toLowerCase() || person.id
+              : person.phone.replace(/\D/g, '').slice(-10) || person.id;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      return { people, optedOut: stopped.size };
+    }
+
     const dues = await tx.$queryRaw<{ customer_id: string; due: Prisma.Decimal }[]>(Prisma.sql`
       SELECT b.customer_id, SUM(b.outstanding_value) AS due
       FROM (${balancesSql(Prisma.sql`TRUE`)}) b
@@ -738,7 +880,11 @@ export class MessagingService {
     const seen = new Set<string>();
     const people = customers
       .filter((customer) => !stopped.has(customer.id))
-      .map((customer) => ({ ...customer, due: owed.get(customer.id) ?? '0.00' }))
+      .map((customer) => ({
+        ...customer,
+        customerId: customer.id,
+        due: owed.get(customer.id) ?? '0.00',
+      }))
       .filter((customer) => {
         // Deduplicate by destination address for the chosen channel so Email doesn't drop distinct emails sharing a phone.
         const key =
@@ -799,7 +945,9 @@ export class MessagingService {
         ? 'All customers'
         : audience.kind === 'DUES'
           ? 'Customers who owe money'
-          : 'Chosen customers';
+          : audience.kind === 'LEADS'
+            ? 'All leads'
+            : 'Chosen customers';
     return `${who} (${reached})`;
   }
 

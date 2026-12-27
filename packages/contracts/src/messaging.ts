@@ -55,6 +55,7 @@ export type MessagingStatus = z.infer<typeof MessagingStatusSchema>;
 export const AudienceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ALL') }),
   z.object({ kind: z.literal('DUES') }),
+  z.object({ kind: z.literal('LEADS') }),
   z.object({
     kind: z.literal('SELECTED'),
     customerIds: z.array(z.uuid()).min(1, 'Choose at least one customer').max(1000),

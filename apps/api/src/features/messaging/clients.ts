@@ -73,6 +73,14 @@ export interface WhatsAppClient {
     templateBody?: string,
     headerMedia?: { type: 'IMAGE' | 'VIDEO' | 'DOCUMENT'; url: string; fileName?: string },
   ): Promise<SentMessage>;
+  /** Sends a DOCUMENT-header template with an uploaded PDF file outside the 24-hour window. */
+  sendDocumentTemplate(
+    to: string,
+    file: { bytes: Buffer; fileName: string; mimeType: string },
+    text: string,
+    templateName: string,
+    language?: string,
+  ): Promise<SentMessage>;
 }
 
 export interface MailClient {
@@ -278,6 +286,53 @@ export class CloudWhatsAppClient implements WhatsAppClient {
     });
     return { messageId: this.idOf(body) };
   }
+
+  async sendDocumentTemplate(
+    to: string,
+    file: { bytes: Buffer; fileName: string; mimeType: string },
+    text: string,
+    templateName: string,
+    language?: string,
+  ): Promise<SentMessage> {
+    const form = new FormData();
+    form.set('messaging_product', 'whatsapp');
+    form.set('type', file.mimeType);
+    form.set(
+      'file',
+      new Blob([new Uint8Array(file.bytes)], { type: file.mimeType }),
+      file.fileName,
+    );
+    const uploaded = (await this.post('media', { form })) as { id?: string } | null;
+    if (!uploaded?.id) throw new Error('WhatsApp did not accept the file');
+    const flat = text
+      .replace(/\s*\n+\s*/g, ' · ')
+      .replace(/ {2,}/g, ' ')
+      .slice(0, 1000);
+    const body = await this.post('messages', {
+      json: {
+        messaging_product: 'whatsapp',
+        to,
+        type: 'template',
+        template: {
+          name: templateName,
+          language: { code: language ?? this.language },
+          components: [
+            {
+              type: 'header',
+              parameters: [
+                {
+                  type: 'document',
+                  document: { id: uploaded.id, filename: file.fileName },
+                },
+              ],
+            },
+            { type: 'body', parameters: [{ type: 'text', text: flat }] },
+          ],
+        },
+      },
+    });
+    return { messageId: this.idOf(body) };
+  }
 }
 
 /** Email through an SMTP server such as Google's. */
@@ -364,6 +419,9 @@ export class NotConfiguredWhatsApp implements WhatsAppClient {
   async sendTemplate(): Promise<SentMessage> {
     return this.fail();
   }
+  async sendDocumentTemplate(): Promise<SentMessage> {
+    return this.fail();
+  }
 }
 
 export class NotConfiguredMail implements MailClient {
@@ -439,6 +497,16 @@ export class FakeWhatsAppClient implements WhatsAppClient {
   ): Promise<SentMessage> {
     this.check();
     this.sent.push({ kind: 'TEMPLATE', to, text, templateKey: key });
+    return this.next();
+  }
+  async sendDocumentTemplate(
+    to: string,
+    file: { bytes: Buffer; fileName: string; mimeType: string },
+    text: string,
+    templateName: string,
+  ): Promise<SentMessage> {
+    this.check();
+    this.sent.push({ kind: 'DOCUMENT', to, text, fileName: `${templateName}:${file.fileName}` });
     return this.next();
   }
 }
