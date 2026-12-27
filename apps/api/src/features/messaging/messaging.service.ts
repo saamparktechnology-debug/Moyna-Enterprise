@@ -298,6 +298,34 @@ export class MessagingService {
                 }),
           },
         });
+        if (campaign.channel === 'WHATSAPP') {
+          await this.workspace.recordOutboundThreadMessage(tx, {
+            branchId: campaign.branchId,
+            customerId: delivery.customerId,
+            phone: delivery.toAddress,
+            contactName: delivery.recipientName,
+            kind: result.ok
+              ? result.via === 'DOCUMENT'
+                ? 'DOCUMENT'
+                : result.via === 'TEMPLATE'
+                  ? 'TEMPLATE'
+                  : 'TEXT'
+              : document
+                ? 'DOCUMENT'
+                : campaign.templateName
+                  ? 'TEMPLATE'
+                  : 'TEXT',
+            body: delivery.text,
+            templateName: result.ok
+              ? (result.templateName ?? campaign.templateName ?? null)
+              : (campaign.templateName ?? null),
+            fileName: document?.fileName ?? null,
+            status: result.ok ? 'SENT' : 'FAILED',
+            providerMessageId: result.ok ? result.messageId : null,
+            error: result.ok ? null : result.error.slice(0, 500),
+            sentBy: auth.userId,
+          });
+        }
       });
     }
     return this.transactions.run((tx) => this.present(tx, id));
@@ -493,6 +521,28 @@ export class MessagingService {
             : { status: 'FAILED', error: result.error.slice(0, 500) }),
         },
       });
+      if (input.channel === 'WHATSAPP') {
+        await this.workspace.recordOutboundThreadMessage(tx, {
+          branchId: created.campaign.branchId,
+          customerId: created.delivery.customerId,
+          phone: created.delivery.toAddress,
+          contactName: created.delivery.recipientName,
+          kind: result.ok
+            ? result.via === 'DOCUMENT'
+              ? 'DOCUMENT'
+              : result.via === 'TEMPLATE'
+                ? 'TEMPLATE'
+                : 'TEXT'
+            : 'DOCUMENT',
+          body: created.delivery.text,
+          templateName: result.ok ? (result.templateName ?? docTpl?.name ?? null) : null,
+          fileName: file.fileName,
+          status: result.ok ? 'SENT' : 'FAILED',
+          providerMessageId: result.ok ? result.messageId : null,
+          error: result.ok ? null : result.error.slice(0, 500),
+          sentBy: auth.userId,
+        });
+      }
     });
     return this.transactions.run((tx) => this.present(tx, created.campaign.id));
   }
@@ -598,6 +648,17 @@ export class MessagingService {
           await tx.messageDelivery.update({
             where: { id: delivery.id },
             data: { via: 'DOCUMENT', providerMessageId: sent.messageId, sentAt: new Date() },
+          });
+          await this.workspace.recordOutboundThreadMessage(tx as unknown as TxClient, {
+            branchId,
+            customerId: delivery.customerId,
+            phone: delivery.toAddress,
+            contactName: delivery.recipientName,
+            kind: 'DOCUMENT',
+            body: delivery.text,
+            fileName: file.fileName,
+            status: 'SENT',
+            providerMessageId: sent.messageId,
           });
         });
       }
@@ -712,7 +773,12 @@ export class MessagingService {
       docTemplateName?: string;
     },
   ): Promise<
-    | { ok: true; via: 'TEXT' | 'DOCUMENT' | 'TEMPLATE' | 'EMAIL'; messageId: string }
+    | {
+        ok: true;
+        via: 'TEXT' | 'DOCUMENT' | 'TEMPLATE' | 'EMAIL';
+        messageId: string;
+        templateName?: string;
+      }
     | { ok: false; error: string; permanent: boolean }
   > {
     try {
@@ -747,7 +813,12 @@ export class MessagingService {
             tpl.docTemplateName,
             tpl.language,
           );
-          return { ok: true, via: 'DOCUMENT', messageId: sent.messageId };
+          return {
+            ok: true,
+            via: 'DOCUMENT',
+            messageId: sent.messageId,
+            templateName: tpl.docTemplateName,
+          };
         }
         const overrideName = campaign.templateName ?? undefined;
         if (!overrideName && !whatsappClient.hasTemplate(key))
@@ -777,7 +848,12 @@ export class MessagingService {
           tpl?.body,
           headerMedia,
         );
-        return { ok: true, via: 'TEMPLATE', messageId: sent.messageId };
+        return {
+          ok: true,
+          via: 'TEMPLATE',
+          messageId: sent.messageId,
+          ...(overrideName ? { templateName: overrideName } : {}),
+        };
       }
     } catch (error) {
       return {

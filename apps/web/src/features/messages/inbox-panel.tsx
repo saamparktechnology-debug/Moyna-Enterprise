@@ -186,6 +186,10 @@ export function InboxPanel() {
               <div className="p-4">
                 <LoadingState label="Loading conversations…" rows={4} />
               </div>
+            ) : threadsQuery.isError ? (
+              <div className="p-4">
+                <ProblemAlert problem={describeError(threadsQuery.error)} />
+              </div>
             ) : (threadsQuery.data?.items.length ?? 0) === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground">
                 No conversations yet. Click <strong>New chat</strong> to start one with a customer.

@@ -879,9 +879,8 @@ export class MessagingWorkspaceService {
   async listThreads(rawQuery: unknown, branchId?: string): Promise<ThreadListResponse> {
     const query = ThreadListQuerySchema.parse(rawQuery);
     return this.transactions.run(async (tx) => {
-      const resolvedBranch = await this.resolveBranchId(tx, branchId);
       const where: Prisma.MessageThreadWhereInput = {
-        branchId: resolvedBranch,
+        ...(branchId ? { branchId } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.unreadOnly ? { unreadCount: { gt: 0 } } : {}),
         ...(query.q
@@ -1180,6 +1179,100 @@ export class MessagingWorkspaceService {
         },
       });
       return threadMessageDto(created);
+    });
+  }
+
+  /**
+   * Logs an outbound automatic, document, template, or bulk WhatsApp message into the Inbox
+   * (`message_threads` + `thread_messages`) so staff see all customer communications in one place.
+   */
+  async recordOutboundThreadMessage(
+    tx: Pick<TxClient, 'messageThread' | 'threadMessage' | 'customer'>,
+    params: {
+      branchId: string;
+      customerId?: string | null;
+      phone: string;
+      contactName?: string | null;
+      kind: 'TEXT' | 'DOCUMENT' | 'TEMPLATE';
+      body: string;
+      templateName?: string | null;
+      fileName?: string | null;
+      status: 'SENT' | 'FAILED';
+      providerMessageId?: string | null;
+      error?: string | null;
+      sentBy?: string | null;
+    },
+  ): Promise<void> {
+    const digits = params.phone.replace(/\D/g, '');
+    const last10 = digits.slice(-10);
+    const canonicalPhone = last10 || params.phone.trim();
+    if (!canonicalPhone) return;
+
+    const existing = await tx.messageThread.findFirst({
+      where: {
+        branchId: params.branchId,
+        ...(last10 ? { phone: { endsWith: last10 } } : { phone: canonicalPhone }),
+      },
+      orderBy: { lastMessageAt: 'desc' },
+    });
+
+    const now = new Date();
+    const preview = params.body.trim() || (params.fileName ? `[${params.fileName}]` : 'Message');
+    let threadId = existing?.id;
+
+    if (!threadId) {
+      let resolvedName = params.contactName?.trim() || '';
+      if (!resolvedName && params.customerId) {
+        const cust = await tx.customer.findUnique({
+          where: { id: params.customerId },
+          select: { name: true },
+        });
+        resolvedName = cust?.name ?? '';
+      }
+      const createdThread = await tx.messageThread.create({
+        data: {
+          branchId: params.branchId,
+          customerId: params.customerId ?? null,
+          phone: canonicalPhone,
+          contactName: resolvedName || canonicalPhone,
+          status: 'OPEN',
+          unreadCount: 0,
+          lastMessageAt: now,
+          lastMessagePreview: preview.slice(0, 140),
+          createdBy: params.sentBy ?? null,
+          updatedBy: params.sentBy ?? null,
+        },
+      });
+      threadId = createdThread.id;
+    } else {
+      await tx.messageThread.update({
+        where: { id: threadId },
+        data: {
+          lastMessageAt: now,
+          lastMessagePreview: preview.slice(0, 140),
+          ...(params.customerId && !existing?.customerId ? { customerId: params.customerId } : {}),
+          updatedBy: params.sentBy ?? null,
+        },
+      });
+    }
+
+    await tx.threadMessage.create({
+      data: {
+        branchId: params.branchId,
+        threadId,
+        customerId: params.customerId ?? existing?.customerId ?? null,
+        direction: 'OUTBOUND',
+        channel: 'WHATSAPP',
+        kind: params.kind,
+        body: params.body,
+        templateName: params.templateName ?? null,
+        fileName: params.fileName ?? null,
+        status: params.status,
+        providerMessageId: params.providerMessageId ?? null,
+        error: params.error ?? null,
+        sentBy: params.sentBy ?? null,
+        sentAt: now,
+      },
     });
   }
 
