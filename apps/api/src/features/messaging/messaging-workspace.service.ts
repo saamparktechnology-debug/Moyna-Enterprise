@@ -233,15 +233,28 @@ export class MessagingWorkspaceService {
     ]);
   }
 
+  private async findSettingsForBranch(tx: TxClient, branchId: string) {
+    const direct = await tx.messagingSettings.findUnique({ where: { branchId } });
+    if (direct) return direct;
+    // Fall back to the primary/company WhatsApp settings when a branch uses the shared WhatsApp number.
+    return this.prisma.$transaction(async (adminTx) => {
+      await adminTx.$queryRaw`SELECT set_config('app.is_super', 'true', true)`;
+      return adminTx.messagingSettings.findFirst({
+        where: { whatsappEnabled: true },
+        orderBy: { createdAt: 'asc' },
+      });
+    });
+  }
+
   /**
    * Resolves the active WhatsApp client for a branch: uses per-branch DB settings when enabled and configured,
-   * otherwise falls back to the environment-configured WHATSAPP_CLIENT.
+   * falls back to the shared company WhatsApp settings, and finally to the environment-configured WHATSAPP_CLIENT.
    */
   async resolveWhatsAppClient(
     tx: TxClient,
     branchId: string,
   ): Promise<{ client: WhatsAppClient; countryCode: string }> {
-    const settings = await tx.messagingSettings.findUnique({ where: { branchId } });
+    const settings = await this.findSettingsForBranch(tx, branchId);
     if (settings && settings.whatsappEnabled && settings.phoneNumberId && settings.accessToken) {
       const templates: WhatsAppTemplates = {
         general: settings.defaultTemplateName ?? (this.env.WHATSAPP_TEMPLATE_NAME || null),
@@ -271,7 +284,7 @@ export class MessagingWorkspaceService {
   async getSettings(branchId?: string): Promise<MessagingSettings> {
     return this.transactions.run(async (tx) => {
       const resolvedBranch = await this.resolveBranchId(tx, branchId);
-      const row = await tx.messagingSettings.findUnique({ where: { branchId: resolvedBranch } });
+      const row = await this.findSettingsForBranch(tx, resolvedBranch);
       return {
         whatsappEnabled: row?.whatsappEnabled ?? false,
         phoneNumberId: row?.phoneNumberId ?? (this.env.WHATSAPP_PHONE_NUMBER_ID || null),
@@ -374,7 +387,7 @@ export class MessagingWorkspaceService {
   async testWhatsAppConnection(branchId?: string): Promise<{ ok: boolean; message: string }> {
     const config = await this.transactions.run(async (tx) => {
       const resolvedBranch = await this.resolveBranchId(tx, branchId);
-      const row = await tx.messagingSettings.findUnique({ where: { branchId: resolvedBranch } });
+      const row = await this.findSettingsForBranch(tx, resolvedBranch);
       const phoneNumberId = row?.phoneNumberId ?? (this.env.WHATSAPP_PHONE_NUMBER_ID || null);
       const token = row?.accessToken ?? (this.env.WHATSAPP_TOKEN || null);
       return { phoneNumberId, token };
