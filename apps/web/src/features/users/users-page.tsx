@@ -12,11 +12,10 @@ import { Select } from '@/components/select-field';
 import { StatusBadge } from '@/components/status-badge';
 import { toast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/features/auth/auth-provider';
 import { listBranches } from '@/features/branches/branches-api';
 import { listRoles } from '@/features/roles/roles-api';
 import { isFiltered, useListParams, useSearchBox } from '@/lib/use-list-params';
-import { TemporaryPasswordDialog } from './temporary-password-dialog';
-import type { IssuedPassword } from './temporary-password-dialog';
 import { UserFormDialog } from './user-form-dialog';
 import { UserStatusDialog } from './user-status-dialog';
 import type { StatusAction } from './user-status-dialog';
@@ -34,13 +33,13 @@ function lastSignIn(value: string | null): string {
 }
 
 export function UsersPage() {
+  const { user: me } = useAuth();
   const [params, set] = useListParams(DEFAULTS);
   const [searchText, setSearchText, clearSearchText] = useSearchBox(params, set);
   const [formTarget, setFormTarget] = useState<FormTarget>(null);
   const [statusTarget, setStatusTarget] = useState<{ user: User; action: StatusAction } | null>(
     null,
   );
-  const [issued, setIssued] = useState<IssuedPassword | null>(null);
   const status = params.filters['status'] as UserListParams['status'];
   const roleId = params.filters['roleId'] ?? '';
   const branchId = params.filters['branchId'] ?? '';
@@ -112,6 +111,7 @@ export function UsersPage() {
       enableHiding: false,
       cell: ({ row }) => {
         const user = row.original;
+        const isSuperAdminSelf = me?.isSuperAdmin === true && user.id === me.id;
         return (
           <Can permission="users.manage">
             {user.manageable ? (
@@ -127,10 +127,10 @@ export function UsersPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Reset password of ${user.username}`}
+                  aria-label={`Change password of ${user.username}`}
                   onClick={() => setStatusTarget({ user, action: 'reset' })}
                 >
-                  Reset password
+                  Change password
                 </Button>
                 <Button
                   variant="ghost"
@@ -144,6 +144,17 @@ export function UsersPage() {
                   }
                 >
                   {user.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
+                </Button>
+              </RowActions>
+            ) : isSuperAdminSelf ? (
+              <RowActions>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Change password of ${user.username}`}
+                  onClick={() => setStatusTarget({ user, action: 'reset' })}
+                >
+                  Change password
                 </Button>
               </RowActions>
             ) : null}
@@ -273,20 +284,19 @@ export function UsersPage() {
           }
           user={formTarget.kind === 'edit' ? formTarget.user : null}
           onClose={() => setFormTarget(null)}
-          onSaved={(message, temporary) => {
+          onSaved={(message) => {
             toast.success(message);
             setFormTarget(null);
-            if (temporary) setIssued({ ...temporary, reason: 'created' });
           }}
         />
       ) : null}
       <UserStatusDialog
         target={statusTarget}
         onClose={() => setStatusTarget(null)}
-        onDone={(user, action, temporaryPassword) => {
+        onDone={(user, action) => {
           setStatusTarget(null);
-          if (action === 'reset' && temporaryPassword) {
-            setIssued({ username: user.username, password: temporaryPassword, reason: 'reset' });
+          if (action === 'reset') {
+            toast.success(`Password changed for ${user.fullName}`);
           } else {
             toast.success(
               `${user.fullName} ${action === 'deactivate' ? 'deactivated' : 'reactivated'}`,
@@ -294,7 +304,6 @@ export function UsersPage() {
           }
         }}
       />
-      <TemporaryPasswordDialog issued={issued} onClose={() => setIssued(null)} />
     </PageContainer>
   );
 }

@@ -70,6 +70,7 @@ function cleanDetails(details: string | undefined): string | null {
 }
 
 type BodyInput = ReturnType<typeof CreateInvoiceRequestSchema.parse>;
+type ResolvedBodyInput = Omit<BodyInput, 'customerId' | 'newCustomer'> & { customerId: string };
 type LineInput = BodyInput['lines'][number];
 
 interface Prepared {
@@ -188,7 +189,29 @@ export class BillingService {
     const input = PreviewInvoiceRequestSchema.parse(body);
     const branchId = this.resolveBranch(input.branchId);
     return this.transactions.run(async (tx) => {
-      const prepared = await this.prepare(tx, branchId, input);
+      const virtualCustomer = input.newCustomer
+        ? {
+            id: 'new',
+            name: input.newCustomer.name,
+            gstin: input.newCustomer.gstin ?? null,
+            stateCode: input.newCustomer.stateCode ?? null,
+          }
+        : undefined;
+      if (virtualCustomer?.stateCode) {
+        const state = await tx.state.findFirst({
+          where: { code: virtualCustomer.stateCode, isActive: true },
+        });
+        if (!state)
+          throw new ValidationFailedError('Unknown state', [
+            { field: 'newCustomer.stateCode', message: 'Choose a state from the list' },
+          ]);
+      }
+      const prepared = await this.prepare(
+        tx,
+        branchId,
+        { customerId: input.customerId ?? 'new', type: input.type, lines: input.lines },
+        { virtualCustomer },
+      );
       return {
         interState: prepared.interState,
         placeOfSupply: prepared.placeOfSupply,
@@ -217,17 +240,100 @@ export class BillingService {
   async createDraft(auth: AuthContext, body: unknown): Promise<Invoice> {
     const input = CreateInvoiceRequestSchema.parse(body);
     const branchId = this.resolveBranch(input.branchId);
-    return this.transactions.run(async (tx) => {
-      const row = await this.insertDraft(tx, auth, branchId, input, null);
-      await this.audit.record(tx, {
-        action: 'INVOICE_DRAFT_CREATED',
-        entityType: 'Invoice',
-        entityId: row.id,
-        branchId,
-        newValue: invoiceSnapshot(row),
+    if (input.newCustomer && !auth.permissions.includes('customers.manage'))
+      throw new ForbiddenError('You do not have permission to add a new customer');
+    try {
+      return await this.transactions.run(async (tx) => {
+        const customerId = input.newCustomer
+          ? await this.createInlineCustomer(tx, auth, input.newCustomer)
+          : (input.customerId as string);
+        const resolved: ResolvedBodyInput = {
+          branchId: input.branchId,
+          customerId,
+          type: input.type,
+          lines: input.lines,
+          dueDate: input.dueDate,
+          brokerId: input.brokerId,
+          commission: input.commission,
+        };
+        const row = await this.insertDraft(tx, auth, branchId, resolved, null);
+        await this.audit.record(tx, {
+          action: 'INVOICE_DRAFT_CREATED',
+          entityType: 'Invoice',
+          entityId: row.id,
+          branchId,
+          newValue: invoiceSnapshot(row),
+        });
+        return toInvoiceDto(row, auth);
       });
-      return toInvoiceDto(row, auth);
+    } catch (error) {
+      if (
+        input.newCustomer &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictError('A customer with this phone number or GSTIN already exists', [
+          { field: 'newCustomer.phone', message: 'Phone number or GSTIN is already registered' },
+        ]);
+      }
+      throw error;
+    }
+  }
+
+  private async createInlineCustomer(
+    tx: TxClient,
+    auth: AuthContext,
+    customer: NonNullable<BodyInput['newCustomer']>,
+  ): Promise<string> {
+    if (customer.stateCode) {
+      const state = await tx.state.findFirst({
+        where: { code: customer.stateCode, isActive: true },
+      });
+      if (!state)
+        throw new ValidationFailedError('Unknown state', [
+          { field: 'newCustomer.stateCode', message: 'Choose a state from the list' },
+        ]);
+    }
+    const [byPhone, byGstin] = await Promise.all([
+      tx.customer.findFirst({ where: { phone: customer.phone }, select: { name: true } }),
+      customer.gstin
+        ? tx.customer.findFirst({ where: { gstin: customer.gstin }, select: { name: true } })
+        : null,
+    ]);
+    if (byPhone)
+      throw new ConflictError('A customer with this phone number already exists', [
+        { field: 'newCustomer.phone', message: `Already used by ${byPhone.name}` },
+      ]);
+    if (byGstin)
+      throw new ConflictError('A customer with this GSTIN already exists', [
+        { field: 'newCustomer.gstin', message: `Already used by ${byGstin.name}` },
+      ]);
+    const created = await tx.customer.create({
+      data: {
+        name: customer.name,
+        phone: customer.phone,
+        email: customer.email ?? null,
+        address: customer.address ?? null,
+        stateCode: customer.stateCode ?? null,
+        gstin: customer.gstin ?? null,
+        createdBy: auth.userId,
+        updatedBy: auth.userId,
+      },
     });
+    await this.audit.record(tx, {
+      action: 'CUSTOMER_CREATED',
+      entityType: 'Customer',
+      entityId: created.id,
+      newValue: {
+        name: created.name,
+        phone: created.phone,
+        email: created.email,
+        address: created.address,
+        stateCode: created.stateCode,
+        gstin: created.gstin,
+      },
+    });
+    return created.id;
   }
 
   async updateDraft(auth: AuthContext, id: string, body: unknown): Promise<Invoice> {
@@ -874,13 +980,23 @@ export class BillingService {
   private async prepare(
     tx: TxClient,
     branchId: string,
-    input: Pick<BodyInput, 'customerId' | 'type' | 'lines'>,
-    options: { requireHsn?: boolean } = {},
+    input: Pick<ResolvedBodyInput, 'customerId' | 'type' | 'lines'>,
+    options: {
+      requireHsn?: boolean;
+      virtualCustomer?: {
+        id: string;
+        name: string;
+        gstin: string | null;
+        stateCode: string | null;
+      };
+    } = {},
   ): Promise<Prepared> {
     const branch = await tx.branch.findUnique({ where: { id: branchId } });
     if (!branch) throw new NotFoundError('Branch', branchId);
     if (!branch.isActive) throw new BusinessRuleError('This branch is not active');
-    const customer = await tx.customer.findUnique({ where: { id: input.customerId } });
+    const customer =
+      options.virtualCustomer ??
+      (await tx.customer.findUnique({ where: { id: input.customerId } }));
     if (!customer)
       throw new ValidationFailedError('Unknown customer', [
         { field: 'customerId', message: 'Choose a customer from the list' },
@@ -1158,7 +1274,7 @@ export class BillingService {
     tx: TxClient,
     auth: AuthContext,
     branchId: string,
-    input: BodyInput,
+    input: ResolvedBodyInput,
     replacesInvoiceId: string | null,
     quotationId: string | null = null,
   ): Promise<InvoiceRow> {

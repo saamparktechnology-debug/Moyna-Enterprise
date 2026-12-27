@@ -434,6 +434,7 @@ describe('roles and permissions', () => {
         email: `${username}@example.com`,
         roleId: staffRoleId,
         branchIds: [w.branchA],
+        password: 'Blue7Moon',
       });
 
       const lead = await loggedIn(app, 'branch_lead');
@@ -463,6 +464,7 @@ describe('roles and permissions', () => {
           email: `${username}@example.com`,
           roleId: role,
           branchIds: [w.branchA],
+          password: 'Blue7Moon',
         });
       expect((await make('the.cashier', custom.id)).status).toBe(201);
       expect((await make('the.manager', adminTier.id)).status).toBe(403);

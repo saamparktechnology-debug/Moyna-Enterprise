@@ -72,12 +72,12 @@ export const ResendLoginOtpRequestSchema = z.object({ challengeId: z.uuid() });
 export type ResendLoginOtpRequest = z.infer<typeof ResendLoginOtpRequestSchema>;
 
 /**
- * A reset. With no `password` the server makes a temporary one. A Super Admin may type the new password instead;
- * `mustChangePassword` says whether the person has to choose their own at the next sign-in (the default).
+ * Sets a custom password for an account. Both Admin and Super Admin must type the new password (no random passwords);
+ * `mustChangePassword` says whether the person has to choose their own at the next sign-in.
  */
 export const ResetPasswordRequestSchema = z.object({
-  password: NewPasswordSchema.optional(),
-  mustChangePassword: z.boolean().default(true),
+  password: NewPasswordSchema,
+  mustChangePassword: z.boolean().default(false),
 });
 export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
 

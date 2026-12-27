@@ -323,7 +323,7 @@ describe('item price limits and typed passwords', () => {
     ).toBe(false);
   });
 
-  it('takes a password of 8 characters for a new user or a reset, and nothing for a generated one', () => {
+  it('requires a custom password of at least 8 characters for a new user or a reset', () => {
     const user = {
       username: 'ravi',
       fullName: 'Ravi Kumar',
@@ -331,13 +331,16 @@ describe('item price limits and typed passwords', () => {
       roleId: '6f1c1a52-60f4-4f0e-9c58-0b8a1b9c0d11',
       branchIds: ['6f1c1a52-60f4-4f0e-9c58-0b8a1b9c0d12'],
     };
-    expect(CreateUserRequestSchema.parse(user).password).toBeUndefined();
-    expect(CreateUserRequestSchema.parse(user).mustChangePassword).toBe(true);
-    expect(CreateUserRequestSchema.safeParse({ ...user, password: 'Blue7Moon' }).success).toBe(
-      true,
-    );
+    expect(CreateUserRequestSchema.safeParse(user).success).toBe(false);
+    expect(CreateUserRequestSchema.parse({ ...user, password: 'Blue7Moon' })).toMatchObject({
+      password: 'Blue7Moon',
+      mustChangePassword: false,
+    });
     expect(CreateUserRequestSchema.safeParse({ ...user, password: 'Bl7Moon' }).success).toBe(false);
-    expect(ResetPasswordRequestSchema.parse({}).mustChangePassword).toBe(true);
+    expect(ResetPasswordRequestSchema.safeParse({}).success).toBe(false);
+    expect(ResetPasswordRequestSchema.parse({ password: 'Blue7Moon' }).mustChangePassword).toBe(
+      false,
+    );
     expect(ResetPasswordRequestSchema.safeParse({ password: 'abc' }).success).toBe(false);
   });
 });

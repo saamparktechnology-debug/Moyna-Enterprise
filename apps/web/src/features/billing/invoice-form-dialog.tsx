@@ -6,6 +6,7 @@ import {
   INVOICE_TYPES,
 } from '@erp/contracts';
 import type {
+  CreateCustomerRequest,
   CreateInvoiceRequest,
   Invoice,
   InvoiceCommissionInput,
@@ -20,6 +21,7 @@ import { FormSection } from '@/components/form-section';
 import { Select } from '@/components/select-field';
 import { Button } from '@/components/ui/button';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { useStates } from '../branches/use-branches';
 import { useCustomers } from '../customers/use-customers';
 import {
   BranchField,
@@ -44,6 +46,7 @@ interface LineState {
     'id' | 'itemCode' | 'name' | 'isSerialized' | 'minSellingPrice' | 'maxPrice'
   > | null;
   serialUnitId: string;
+  serialNo: string | null;
   qty: string;
   unitPrice: string;
   discount: string;
@@ -59,6 +62,7 @@ const blankLine = (): LineState => ({
   key: nextKey++,
   item: null,
   serialUnitId: '',
+  serialNo: null,
   qty: '1',
   unitPrice: '',
   discount: '',
@@ -88,9 +92,10 @@ function linesOf(invoice: Invoice | null): LineState[] {
       id: line.itemId,
       itemCode: line.itemCode,
       name: line.itemName,
-      isSerialized: line.serialUnitId !== null,
+      isSerialized: line.isSerialized ?? line.serialUnitId !== null,
     },
     serialUnitId: line.serialUnitId ?? '',
+    serialNo: line.serialNo ?? null,
     qty: String(line.qty),
     unitPrice: line.unitPrice,
     discount: line.discountAmount === '0.00' ? '' : line.discountAmount,
@@ -100,8 +105,41 @@ function linesOf(invoice: Invoice | null): LineState[] {
   }));
 }
 
+interface NewCustomerDraft {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  stateCode: string;
+  gstin: string;
+}
+
+const EMPTY_NEW_CUSTOMER: NewCustomerDraft = {
+  name: '',
+  phone: '',
+  email: '',
+  address: '',
+  stateCode: '',
+  gstin: '',
+};
+
+function toNewCustomerInput(draft: NewCustomerDraft): CreateCustomerRequest {
+  const email = draft.email.trim();
+  const address = draft.address.trim();
+  const gstin = draft.gstin.trim().toUpperCase();
+  return {
+    name: draft.name.trim(),
+    phone: draft.phone.trim(),
+    email: email === '' ? null : email,
+    address: address === '' ? null : address,
+    stateCode: draft.stateCode === '' ? null : draft.stateCode,
+    gstin: gstin === '' ? null : gstin,
+  };
+}
+
 function toRequest(
   customerId: string,
+  newCustomer: CreateCustomerRequest | null,
   type: InvoiceTypeName,
   dueDate: string,
   brokerId: string,
@@ -111,7 +149,7 @@ function toRequest(
 ): CreateInvoiceRequest {
   return {
     ...(branchId ? { branchId } : {}),
-    customerId,
+    ...(newCustomer ? { newCustomer } : { customerId }),
     type,
     dueDate: dueDate === '' ? null : dueDate,
     brokerId: brokerId === '' ? null : brokerId,
@@ -155,25 +193,60 @@ interface SerialSelectProps {
   itemId: string;
   branchId: string;
   value: string;
+  selectedSerialNo: string | null;
   taken: string[];
   error?: string | undefined;
-  onChange: (id: string) => void;
+  onChange: (id: string, serialNo: string | null) => void;
 }
 
-function SerialSelect({ itemId, branchId, value, taken, error, onChange }: SerialSelectProps) {
+function SerialSelect({
+  itemId,
+  branchId,
+  value,
+  selectedSerialNo,
+  taken,
+  error,
+  onChange,
+}: SerialSelectProps) {
   const units = useSellableUnits(itemId, branchId);
+  const available = (units.data?.items ?? []).filter(
+    (unit) => unit.id === value || !taken.includes(unit.id),
+  );
+  const missingSelected =
+    value !== '' && !available.some((unit) => unit.id === value)
+      ? { id: value, label: selectedSerialNo ?? value }
+      : null;
+  const loadError = units.isError ? describeError(units.error).message : undefined;
+  const placeholder = !branchId
+    ? 'Choose a branch first'
+    : units.isPending
+      ? 'Loading serial numbers…'
+      : available.length === 0 && !missingSelected
+        ? 'No available serial numbers in this branch'
+        : 'Choose the unit being sold';
+  const hint = !branchId ? 'Select a branch above to load available serial numbers' : undefined;
   return (
-    <FormField label={`Serial number `} error={error}>
+    <FormField label="Serial number" error={error ?? loadError} hint={hint}>
       {(props) => (
-        <Select {...props} value={value} onChange={(event) => onChange(event.target.value)}>
-          <option value="">Choose the unit being sold</option>
-          {(units.data?.items ?? [])
-            .filter((unit) => unit.id === value || !taken.includes(unit.id))
-            .map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                {unit.serialNo}
-              </option>
-            ))}
+        <Select
+          {...props}
+          disabled={!branchId}
+          value={value}
+          onChange={(event) => {
+            const nextId = event.target.value;
+            const found = available.find((unit) => unit.id === nextId);
+            onChange(nextId, found?.serialNo ?? (nextId === value ? selectedSerialNo : null));
+          }}
+        >
+          <option value="">{placeholder}</option>
+          {missingSelected ? (
+            <option value={missingSelected.id}>{missingSelected.label}</option>
+          ) : null}
+          {available.map((unit) => (
+            <option key={unit.id} value={unit.id}>
+              {unit.chassisNo ? `${unit.serialNo} · ${unit.chassisNo}` : unit.serialNo}
+            </option>
+          ))}
         </Select>
       )}
     </FormField>
@@ -190,10 +263,14 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
   const { can } = useAuth();
   const choice = useBranchChoice();
   const { create, update } = useInvoiceMutations();
+  const canAddCustomer = !invoice && can('customers.manage');
+  const [customerMode, setCustomerMode] = useState<'existing' | 'new'>('existing');
   const [customer, setCustomer] = useState<{ id: string; name: string } | null>(
     invoice ? { id: invoice.customerId, name: invoice.customerName } : null,
   );
   const [customerText, setCustomerText] = useState('');
+  const [newCustomer, setNewCustomer] = useState<NewCustomerDraft>(EMPTY_NEW_CUSTOMER);
+  const states = useStates();
   const [type, setType] = useState<InvoiceTypeName>(invoice?.type ?? 'GST');
   const [dueDate, setDueDate] = useState(invoice?.dueDate ?? '');
   const [brokerId, setBrokerId] = useState(invoice?.brokerId ?? '');
@@ -223,8 +300,11 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
               ? { giftName: giftName.trim() }
               : {}),
           };
+  const inlineCustomer =
+    canAddCustomer && customerMode === 'new' ? toNewCustomerInput(newCustomer) : null;
   const request = toRequest(
     customer?.id ?? '',
+    inlineCustomer,
     type,
     dueDate,
     brokerId,
@@ -257,7 +337,15 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
       const saved = invoice
         ? await update.mutateAsync({
             id: invoice.id,
-            values: { ...request, rowVersion: invoice.rowVersion },
+            values: {
+              customerId: customer?.id ?? invoice.customerId,
+              type: request.type,
+              lines: request.lines,
+              dueDate: request.dueDate,
+              brokerId: request.brokerId,
+              commission: request.commission,
+              rowVersion: invoice.rowVersion,
+            },
           })
         : await create.mutateAsync(request);
       onSaved(saved, invoice ? 'Draft saved' : 'Draft invoice created');
@@ -273,7 +361,9 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
 
   const initial = useState(() =>
     JSON.stringify([
+      customerMode,
       customer?.id ?? '',
+      newCustomer,
       type,
       dueDate,
       brokerId,
@@ -291,7 +381,9 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
   )[0];
   const dirty =
     JSON.stringify([
+      customerMode,
       customer?.id ?? '',
+      newCustomer,
       type,
       dueDate,
       brokerId,
@@ -338,46 +430,198 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
       }
     >
       <FormSection title="Invoice details">
-        {invoice ? null : <BranchField choice={choice} error={shown('branchId')} />}
-        <FormField
-          label="Customer"
-          error={shown('customerId')}
-          hint={customer ? `Chosen: ${customer.name}` : 'Type a name or phone number'}
-        >
-          {(props) => (
-            <>
-              <Input
-                {...props}
-                autoComplete="off"
-                value={customerText}
-                onChange={(event) => setCustomerText(event.target.value)}
-              />
-              {typedCustomer.length >= 2 && customers.data ? (
-                customers.data.items.length > 0 ? (
-                  <Select
-                    aria-label="Matching customers"
-                    value={customer?.id ?? ''}
-                    onChange={(event) => {
-                      const found = customers.data?.items.find(
-                        (item) => item.id === event.target.value,
-                      );
-                      setCustomer(found ? { id: found.id, name: found.name } : null);
-                    }}
-                  >
-                    <option value="">Choose a customer</option>
-                    {customers.data.items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} · {item.phone}
-                      </option>
-                    ))}
-                  </Select>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No customer matches.</p>
-                )
-              ) : null}
-            </>
-          )}
-        </FormField>
+        {invoice ? null : (
+          <BranchField
+            choice={{
+              ...choice,
+              setBranchId: (action) => {
+                const nextBranchId =
+                  typeof action === 'function' ? action(choice.branchId) : action;
+                choice.setBranchId(nextBranchId);
+                if (nextBranchId !== choice.branchId) {
+                  setLines((previous) =>
+                    previous.map((line) => ({ ...line, serialUnitId: '', serialNo: null })),
+                  );
+                }
+              },
+            }}
+            error={shown('branchId')}
+          />
+        )}
+        {canAddCustomer ? (
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={customerMode === 'existing' ? 'default' : 'outline'}
+              onClick={() => setCustomerMode('existing')}
+            >
+              Existing customer
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={customerMode === 'new' ? 'default' : 'outline'}
+              onClick={() => setCustomerMode('new')}
+            >
+              New customer
+            </Button>
+          </div>
+        ) : null}
+        {customerMode === 'new' && canAddCustomer ? (
+          <fieldset className="grid gap-3 rounded-md border p-3 sm:col-span-2 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-medium">New customer details</legend>
+            <FormField label="Customer name" error={shown('newCustomer.name')}>
+              {(props) => (
+                <Input
+                  {...props}
+                  autoComplete="off"
+                  value={newCustomer.name}
+                  onChange={(event) =>
+                    setNewCustomer((prev) => ({ ...prev, name: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
+            <FormField
+              label="Customer phone"
+              error={shown('newCustomer.phone')}
+              hint="10-digit mobile number"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={newCustomer.phone}
+                  onChange={(event) =>
+                    setNewCustomer((prev) => ({ ...prev, phone: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
+            <FormField label="Address" error={shown('newCustomer.address')} hint="Optional">
+              {(props) => (
+                <Input
+                  {...props}
+                  autoComplete="off"
+                  value={newCustomer.address}
+                  onChange={(event) =>
+                    setNewCustomer((prev) => ({ ...prev, address: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
+            <FormField label="State" error={shown('newCustomer.stateCode')} hint="Optional">
+              {(props) => (
+                <Select
+                  {...props}
+                  value={newCustomer.stateCode}
+                  onChange={(event) =>
+                    setNewCustomer((prev) => ({ ...prev, stateCode: event.target.value }))
+                  }
+                >
+                  <option value="">No state</option>
+                  {states.data?.map((state) => (
+                    <option key={state.code} value={state.code}>
+                      {state.code} · {state.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </FormField>
+            <FormField
+              label="GSTIN"
+              error={shown('newCustomer.gstin')}
+              hint="Optional. Must belong to the chosen state"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  autoComplete="off"
+                  className="uppercase"
+                  value={newCustomer.gstin}
+                  onChange={(event) =>
+                    setNewCustomer((prev) => ({ ...prev, gstin: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
+            <FormField label="Email" error={shown('newCustomer.email')} hint="Optional">
+              {(props) => (
+                <Input
+                  {...props}
+                  type="email"
+                  autoComplete="off"
+                  value={newCustomer.email}
+                  onChange={(event) =>
+                    setNewCustomer((prev) => ({ ...prev, email: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
+          </fieldset>
+        ) : (
+          <FormField
+            label="Customer"
+            error={shown('customerId')}
+            hint={customer ? `Chosen: ${customer.name}` : 'Type a name or phone number'}
+          >
+            {(props) => (
+              <>
+                <Input
+                  {...props}
+                  autoComplete="off"
+                  value={customerText}
+                  onChange={(event) => setCustomerText(event.target.value)}
+                />
+                {typedCustomer.length >= 2 && customers.data ? (
+                  customers.data.items.length > 0 ? (
+                    <Select
+                      aria-label="Matching customers"
+                      value={customer?.id ?? ''}
+                      onChange={(event) => {
+                        const found = customers.data?.items.find(
+                          (item) => item.id === event.target.value,
+                        );
+                        setCustomer(found ? { id: found.id, name: found.name } : null);
+                      }}
+                    >
+                      <option value="">Choose a customer</option>
+                      {customers.data.items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} · {item.phone}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm text-muted-foreground">No customer matches.</p>
+                      {canAddCustomer ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const digitsOnly = /^[0-9]+$/.test(typedCustomer);
+                            setNewCustomer((prev) => ({
+                              ...prev,
+                              name: digitsOnly ? prev.name : typedCustomer,
+                              phone: digitsOnly ? typedCustomer : prev.phone,
+                            }));
+                            setCustomerMode('new');
+                          }}
+                        >
+                          Add as new customer
+                        </Button>
+                      ) : null}
+                    </div>
+                  )
+                ) : null}
+              </>
+            )}
+          </FormField>
+        )}
         <FormField label="Kind of invoice">
           {(props) => (
             <Select
@@ -507,6 +751,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                     change(line.key, {
                       item,
                       serialUnitId: '',
+                      serialNo: null,
                       qty: '1',
                       taxRate: item?.taxRate ?? '',
                       hsnCode: item?.hsnCode ?? '',
@@ -522,9 +767,10 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                   itemId={line.item.id}
                   branchId={branchId}
                   value={line.serialUnitId}
+                  selectedSerialNo={line.serialNo}
                   taken={taken}
                   error={at('serialUnitId')}
-                  onChange={(id) => change(line.key, { serialUnitId: id })}
+                  onChange={(id, serialNo) => change(line.key, { serialUnitId: id, serialNo })}
                 />
               ) : (
                 <FormField label={`Quantity for line ${index + 1}`} error={at('qty')}>

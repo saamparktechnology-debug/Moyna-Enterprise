@@ -130,8 +130,11 @@ describe('changing and resetting passwords', () => {
   });
 
   describe('an administrator resetting a password', () => {
-    const reset = (client: TestClient, userId: string) =>
-      client.post(`/auth/users/${userId}/reset-password`);
+    const reset = (
+      client: TestClient,
+      userId: string,
+      body: Record<string, unknown> = { password: 'Blue7Moon' },
+    ) => client.post(`/auth/users/${userId}/reset-password`, body);
 
     beforeEach(async () => {
       const passwordHash = await argon2.hash(PASSWORD, {
@@ -155,12 +158,15 @@ describe('changing and resetting passwords', () => {
       const victim = await loggedIn(app, 'admin_a');
       await owner.user.update({ where: { id: w.users.adminA }, data: { failedLoginCount: 4 } });
 
-      const response = await reset(superAdmin, w.users.adminA);
+      const response = await reset(superAdmin, w.users.adminA, {
+        password: 'CustomReset99',
+        mustChangePassword: true,
+      });
 
       expect(response.status).toBe(200);
       expect(response.headers['cache-control']).toBe('no-store');
       const { temporaryPassword } = response.body as { temporaryPassword: string };
-      expect(temporaryPassword).toMatch(/^[A-Za-z0-9]{16}$/);
+      expect(temporaryPassword).toBe('CustomReset99');
       const user = await userRow(w.users.adminA);
       expect(user).toMatchObject({
         mustChangePassword: true,
@@ -179,7 +185,12 @@ describe('changing and resetting passwords', () => {
 
     it('forces the person to choose their own password before doing anything else', async () => {
       const superAdmin = await loggedIn(app, 'superadmin', SUPER_PASSWORD);
-      const { temporaryPassword } = (await reset(superAdmin, w.users.staffB)).body as {
+      const { temporaryPassword } = (
+        await reset(superAdmin, w.users.staffB, {
+          password: 'CustomReset88',
+          mustChangePassword: true,
+        })
+      ).body as {
         temporaryPassword: string;
       };
 
@@ -252,7 +263,7 @@ describe('changing and resetting passwords', () => {
       expect((await reset(superAdmin, 'not-a-uuid')).status).toBe(400);
     });
 
-    it('lets a Super Admin type the new password, and refuses it from an Admin', async () => {
+    it('lets both Super Admin and Admin set custom passwords, and lets Super Admin change their own', async () => {
       const superAdmin = await loggedIn(app, 'superadmin', SUPER_PASSWORD);
       const weak = await superAdmin.post(`/auth/users/${w.users.staffA}/reset-password`, {
         password: 'abcdefgh',
@@ -268,10 +279,24 @@ describe('changing and resetting passwords', () => {
       expect(row.mustChangePassword).toBe(false);
       expect(await argon2.verify(row.passwordHash, 'Blue7Moon')).toBe(true);
       const asAdmin = await loggedIn(app, 'admin_a');
-      const refused = await asAdmin.post(`/auth/users/${w.users.staffA}/reset-password`, {
+      const byAdmin = await asAdmin.post(`/auth/users/${w.users.staffA}/reset-password`, {
         password: 'Blue7Moon2',
       });
-      expect(refused.status).toBe(403);
+      expect(byAdmin.status).toBe(200);
+      expect(byAdmin.body.temporaryPassword).toBe('Blue7Moon2');
+      const prevSuperHash = (await userRow(w.users.super)).passwordHash;
+      const own = await superAdmin.post(`/auth/users/${w.users.super}/reset-password`, {
+        password: 'Cedar8River',
+      });
+      expect(own.status).toBe(200);
+      expect((await superAdmin.get('/auth/session')).status).toBe(200);
+      expect(await argon2.verify((await userRow(w.users.super)).passwordHash, 'Cedar8River')).toBe(
+        true,
+      );
+      await owner.user.update({
+        where: { id: w.users.super },
+        data: { passwordHash: prevSuperHash },
+      });
     });
 
     it('requires the CSRF token', async () => {

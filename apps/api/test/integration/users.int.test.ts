@@ -39,6 +39,7 @@ describe('users', () => {
     email: 'new.person@example.com',
     roleId: staffRole,
     branchIds: [w.branchA],
+    password: 'Blue7Moon',
     ...over,
   });
 
@@ -190,6 +191,8 @@ describe('users', () => {
           email: 'Admin.New@Example.com',
           roleId: adminRole,
           branchIds: [w.branchB, w.branchC],
+          password: 'CustomPass99',
+          mustChangePassword: true,
         }),
       );
 
@@ -204,7 +207,7 @@ describe('users', () => {
         role: { name: 'ADMIN' },
         mustChangePassword: true,
       });
-      expect(temporaryPassword).toMatch(/^[A-Za-z0-9]{16}$/);
+      expect(temporaryPassword).toBe('CustomPass99');
       const stored = await row(user.id);
       expect(stored.email).toBe('admin.new@example.com');
       expect(await argon2.verify(stored.passwordHash, temporaryPassword)).toBe(true);
@@ -306,6 +309,7 @@ describe('users', () => {
         'branchIds',
         'email',
         'fullName',
+        'password',
         'roleId',
         'username',
       ]);
@@ -687,9 +691,14 @@ describe('users', () => {
   describe('password resets follow the same hierarchy', () => {
     it("lets an Admin reset Staff in their branch, and not an Admin, a Super Admin or other branches' Staff", async () => {
       const admin = await loggedIn(app, 'admin_a');
-      expect((await admin.post(`/auth/users/${w.users.staffA}/reset-password`)).status).toBe(200);
+      expect(
+        (await admin.post(`/auth/users/${w.users.staffA}/reset-password`, { password: 'Blue7Moon' }))
+          .status,
+      ).toBe(200);
       for (const id of [w.users.adminB, w.users.super, w.users.staffB])
-        expect((await admin.post(`/auth/users/${id}/reset-password`)).status).toBe(403);
+        expect(
+          (await admin.post(`/auth/users/${id}/reset-password`, { password: 'Blue7Moon' })).status,
+        ).toBe(403);
     });
 
     it('does not let a Super Admin reset another Super Admin', async () => {
@@ -698,9 +707,13 @@ describe('users', () => {
         role: 'SUPER_ADMIN',
         branchIds: [w.branchA],
       });
-      expect((await (await superLogin()).post(`/auth/users/${second}/reset-password`)).status).toBe(
-        403,
-      );
+      expect(
+        (
+          await (await superLogin()).post(`/auth/users/${second}/reset-password`, {
+            password: 'Blue7Moon',
+          })
+        ).status,
+      ).toBe(403);
     });
   });
 

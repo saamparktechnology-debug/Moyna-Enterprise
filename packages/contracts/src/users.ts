@@ -40,10 +40,10 @@ export const CreateUserRequestSchema = z.object({
   email: EmailSchema,
   roleId: z.uuid('Choose a role'),
   branchIds: BranchIdsSchema,
-  /** Only a Super Admin may type the first password. Left out, the server makes a temporary one. */
-  password: NewPasswordSchema.optional(),
+  /** Custom password set by an Admin or Super Admin. No random password is generated. */
+  password: NewPasswordSchema,
   /** Whether the person must choose their own password at the first sign-in. */
-  mustChangePassword: z.boolean().default(true),
+  mustChangePassword: z.boolean().default(false),
 });
 export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
 

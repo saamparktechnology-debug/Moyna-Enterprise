@@ -15,6 +15,7 @@ const user = {
   email: ' Ravi@Example.COM ',
   roleId: id,
   branchIds: [id],
+  password: 'Blue7Moon',
 };
 
 describe('CreateUserRequestSchema', () => {
@@ -25,7 +26,8 @@ describe('CreateUserRequestSchema', () => {
       email: 'ravi@example.com',
       roleId: id,
       branchIds: [id],
-      mustChangePassword: true,
+      password: 'Blue7Moon',
+      mustChangePassword: false,
     });
   });
 

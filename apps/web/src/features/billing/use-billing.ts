@@ -52,7 +52,7 @@ export function useSellableUnits(itemId: string, branchId: string) {
   return useQuery({
     queryKey: ['serial-units', 'sellable', itemId, branchId],
     queryFn: () =>
-      listSerialUnits({ page: 1, pageSize: 50, search: '', state: 'AVAILABLE', itemId, branchId }),
+      listSerialUnits({ page: 1, pageSize: 100, search: '', state: 'AVAILABLE', itemId, branchId }),
     enabled: itemId !== '' && branchId !== '',
   });
 }
@@ -63,7 +63,11 @@ export function useInvoiceMutations() {
   return {
     create: useMutation({
       mutationFn: (values: CreateInvoiceRequest) => createInvoice(values),
-      onSuccess: refresh,
+      onSuccess: () =>
+        Promise.all([
+          refresh(),
+          queryClient.invalidateQueries({ queryKey: ['customers'] }),
+        ]),
     }),
     update: useMutation({
       mutationFn: ({ id, values }: { id: string; values: UpdateInvoiceRequest }) =>

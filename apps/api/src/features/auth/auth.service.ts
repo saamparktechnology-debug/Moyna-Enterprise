@@ -283,9 +283,8 @@ export class AuthService {
     body: unknown = {},
   ): Promise<ResetPasswordResponse> {
     const request = ResetPasswordRequestSchema.parse(body ?? {});
-    if (request.password !== undefined && !actor.isSuperAdmin)
-      throw new ForbiddenError('Only a Super Admin can type a new password for someone');
-    if (targetId === actor.userId)
+    const isSelf = targetId === actor.userId;
+    if (isSelf && !actor.isSuperAdmin)
       throw new BusinessRuleError('Use "Change password" for your own account');
     const target = await this.prisma.user.findUnique({
       where: { id: targetId },
@@ -293,28 +292,28 @@ export class AuthService {
     });
     if (!target) throw new NotFoundError('User', targetId);
 
-    const allowed = canManage(
-      { userId: actor.userId, tier: actor.tier, branchIds: actor.branchIds },
-      {
-        userId: target.id,
-        tier: highestTier(target.userRoles.map((row) => row.role.tier)),
-        branchIds: target.userBranches.map((row) => row.branchId),
-      },
-    );
-    if (!allowed) throw new ForbiddenError();
-
-    if (request.password !== undefined) {
-      const problems = checkPasswordPolicy(
-        { password: request.password, username: target.username, email: target.email },
-        'password',
+    if (!isSelf) {
+      const allowed = canManage(
+        { userId: actor.userId, tier: actor.tier, branchIds: actor.branchIds },
+        {
+          userId: target.id,
+          tier: highestTier(target.userRoles.map((row) => row.role.tier)),
+          branchIds: target.userBranches.map((row) => row.branchId),
+        },
       );
-      if (problems.length > 0)
-        throw new ValidationFailedError(
-          problems[0]?.message ?? 'Choose a stronger password',
-          problems,
-        );
+      if (!allowed) throw new ForbiddenError();
     }
-    const temporaryPassword = request.password ?? this.passwords.generateTemporaryPassword();
+
+    const problems = checkPasswordPolicy(
+      { password: request.password, username: target.username, email: target.email },
+      'password',
+    );
+    if (problems.length > 0)
+      throw new ValidationFailedError(
+        problems[0]?.message ?? 'Choose a stronger password',
+        problems,
+      );
+    const temporaryPassword = request.password;
     const passwordHash = await this.passwords.hash(temporaryPassword);
     await this.audited(info, actor.userId, async (tx) => {
       await tx.user.update({
@@ -322,17 +321,21 @@ export class AuthService {
         data: {
           passwordHash,
           passwordChangedAt: new Date(),
-          mustChangePassword: request.password === undefined ? true : request.mustChangePassword,
+          mustChangePassword: isSelf ? false : request.mustChangePassword,
           failedLoginCount: 0,
           lockedUntil: null,
         },
       });
       await tx.session.updateMany({
-        where: { userId: target.id, revokedAt: null },
+        where: {
+          userId: target.id,
+          revokedAt: null,
+          ...(isSelf ? { id: { not: actor.sessionId } } : {}),
+        },
         data: { revokedAt: new Date() },
       });
       await this.audit.record(tx, {
-        action: 'PASSWORD_RESET',
+        action: isSelf ? 'PASSWORD_CHANGED' : 'PASSWORD_RESET',
         entityType: 'User',
         entityId: target.id,
       });

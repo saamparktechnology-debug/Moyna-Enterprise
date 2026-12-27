@@ -57,7 +57,7 @@ export function setUserActive(id: string, active: boolean): Promise<User> {
 
 export function resetUserPassword(
   id: string,
-  body: { password?: string; mustChangePassword?: boolean } = {},
+  body: { password: string; mustChangePassword?: boolean },
 ): Promise<ResetPasswordResponse> {
   return api.post(`/auth/users/${id}/reset-password`, body, ResetPasswordResponseSchema);
 }

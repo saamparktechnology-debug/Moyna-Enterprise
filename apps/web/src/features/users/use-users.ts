@@ -37,7 +37,7 @@ export function useUserMutations() {
         ...body
       }: {
         id: string;
-        password?: string;
+        password: string;
         mustChangePassword?: boolean;
       }) => resetUserPassword(id, body),
       onSuccess: refresh,

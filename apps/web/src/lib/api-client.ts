@@ -18,8 +18,13 @@ export class ApiError extends Error {
   }
 }
 
+export interface RequestOptions {
+  /** Overrides the active branch header for this request alone (for example loading a form's chosen branch). */
+  branchId?: string | undefined;
+}
+
 export interface ApiClient {
-  get<S extends z.ZodType>(path: string, schema: S): Promise<z.output<S>>;
+  get<S extends z.ZodType>(path: string, schema: S, options?: RequestOptions): Promise<z.output<S>>;
   post<S extends z.ZodType>(path: string, body: unknown, schema: S): Promise<z.output<S>>;
   put<S extends z.ZodType>(path: string, body: unknown, schema: S): Promise<z.output<S>>;
   patch<S extends z.ZodType>(path: string, body: unknown, schema: S): Promise<z.output<S>>;
@@ -99,9 +104,11 @@ export function createApiClient({
     path: string,
     body: unknown,
     schema: S,
+    options?: RequestOptions,
   ): Promise<z.output<S>> {
     const headers: Record<string, string> = { accept: 'application/json' };
-    if (activeBranch) headers['x-branch-id'] = activeBranch;
+    const effectiveBranch = options?.branchId ?? activeBranch;
+    if (effectiveBranch) headers['x-branch-id'] = effectiveBranch;
     if (method !== 'GET') {
       headers['content-type'] = 'application/json';
       if (csrfToken) headers['x-csrf-token'] = csrfToken;
@@ -133,7 +140,7 @@ export function createApiClient({
   }
 
   return {
-    get: (path, schema) => send('GET', path, undefined, schema),
+    get: (path, schema, options) => send('GET', path, undefined, schema, options),
     post: (path, body, schema) => send('POST', path, body, schema),
     put: (path, body, schema) => send('PUT', path, body, schema),
     patch: (path, body, schema) => send('PATCH', path, body, schema),

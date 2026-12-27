@@ -3,12 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import {
-  CreateUserRequestSchema,
-  NewPasswordSchema,
-  UpdateUserRequestSchema,
-} from '@erp/contracts';
+import { CreateUserRequestSchema, UpdateUserRequestSchema } from '@erp/contracts';
 import type { Branch, Role, User } from '@erp/contracts';
 import { Alert } from '@/components/alert';
 import { FormField, Input } from '@/components/form-field';
@@ -22,13 +17,7 @@ import { ApiError } from '@/lib/api-client';
 import { useUserMutations } from './use-users';
 
 const EditSchema = UpdateUserRequestSchema.omit({ rowVersion: true });
-/** The typed password is optional: an empty box means "make one for me". */
-const CreateSchema = CreateUserRequestSchema.extend({
-  password: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-    NewPasswordSchema.optional(),
-  ),
-});
+const CreateSchema = CreateUserRequestSchema;
 const FIELDS = ['username', 'fullName', 'email', 'roleId', 'branchIds', 'password'] as const;
 type FieldName = (typeof FIELDS)[number];
 const isField = (name: string): name is FieldName => (FIELDS as readonly string[]).includes(name);
@@ -46,7 +35,7 @@ interface FormValues {
 interface UserFormDialogProps {
   user: User | null;
   onClose: () => void;
-  onSaved: (message: string, temporaryPassword?: { username: string; password: string }) => void;
+  onSaved: (message: string) => void;
 }
 
 export function UserFormDialog({ user, onClose, onSaved }: UserFormDialogProps) {
@@ -65,7 +54,7 @@ export function UserFormDialog({ user, onClose, onSaved }: UserFormDialogProps) 
         <DialogDescription>
           {user
             ? 'The username cannot be changed. Role and branch changes apply on the next thing the person does.'
-            : 'The account starts with a temporary password that you will see once. A Super Admin can type the password instead.'}
+            : 'Set a custom password for this account (at least 8 characters).'}
         </DialogDescription>
         {loading ? (
           <p role="status" className="mt-4 text-sm text-muted-foreground">
@@ -136,7 +125,7 @@ function UserForm({ user, roles, branches, onClose, onSaved }: UserFormProps) {
             .map((own) => own.id)
         : [],
       password: '',
-      mustChangePassword: true,
+      mustChangePassword: false,
     },
   });
 
@@ -156,16 +145,16 @@ function UserForm({ user, roles, branches, onClose, onSaved }: UserFormProps) {
         });
         onSaved(`${values.fullName} saved`);
       } else {
-        const typed = values.password?.trim() ? values.password : undefined;
         const created = await create.mutateAsync({
-          ...values,
-          password: typed,
-          mustChangePassword: values.mustChangePassword ?? true,
-        } as never);
-        onSaved(`${created.user.fullName} was added`, {
-          username: created.user.username,
-          password: created.temporaryPassword,
+          username: values.username,
+          fullName: values.fullName,
+          email: values.email,
+          roleId: values.roleId,
+          branchIds: values.branchIds,
+          password: values.password ?? '',
+          mustChangePassword: values.mustChangePassword ?? false,
         });
+        onSaved(`${created.user.fullName} was added`);
       }
     } catch (error) {
       if (!(error instanceof ApiError)) {
@@ -217,12 +206,12 @@ function UserForm({ user, roles, branches, onClose, onSaved }: UserFormProps) {
           </Select>
         )}
       </FormField>
-      {!editing && me?.isSuperAdmin ? (
+      {!editing ? (
         <>
           <FormField
-            label="Password (optional)"
+            label="Password"
             error={errors.password?.message}
-            hint="Type a password of at least 8 characters, or leave this empty and one is made for you."
+            hint="Type a password of at least 8 characters."
           >
             {(props) => (
               <Input {...props} type="text" autoComplete="new-password" {...register('password')} />

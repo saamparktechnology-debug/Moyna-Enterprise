@@ -80,6 +80,7 @@ export function listSerialUnits(params: SerialUnitParams): Promise<SerialUnitLis
   return api.get(
     `/stock/serial-units?${query({ ...params, sortOrder: order(params) })}`,
     SerialUnitListResponseSchema,
+    params.branchId ? { branchId: params.branchId } : undefined,
   );
 }
 

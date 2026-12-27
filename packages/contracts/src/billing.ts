@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CreateCustomerRequestSchema } from './customers.js';
 import { GstRateValueSchema, HsnCodeValueSchema } from './items.js';
 import { DateOnlySchema } from './battery-dates.js';
 import { paginatedSchema, PaginationQuerySchema } from './pagination.js';
@@ -187,8 +188,29 @@ function noRepeatedSerials(
   });
 }
 
+function customerRequired(
+  value: { customerId?: string | undefined; newCustomer?: unknown },
+  context: z.RefinementCtx,
+): void {
+  if (!value.customerId && !value.newCustomer)
+    context.addIssue({ code: 'custom', path: ['customerId'], message: 'Choose the customer' });
+  if (value.customerId && value.newCustomer)
+    context.addIssue({
+      code: 'custom',
+      path: ['customerId'],
+      message: 'Choose an existing customer or enter a new one, not both',
+    });
+}
+
 export const CreateInvoiceRequestSchema = z
-  .object({ ...InvoiceBodyShape, branchId: z.uuid().optional() })
+  .object({
+    ...InvoiceBodyShape,
+    customerId: z.uuid('Choose the customer').optional(),
+    /** For walk-in direct billing: creates the customer in the same transaction as the draft invoice. */
+    newCustomer: CreateCustomerRequestSchema.optional(),
+    branchId: z.uuid().optional(),
+  })
+  .superRefine(customerRequired)
   .superRefine(noRepeatedSerials)
   .superRefine(commissionNeedsBroker);
 export type CreateInvoiceRequest = z.input<typeof CreateInvoiceRequestSchema>;
@@ -252,6 +274,8 @@ export const InvoiceLineSchema = z.object({
   amount: z.string(),
   serialUnitId: z.string().nullable(),
   serialNo: z.string().nullable(),
+  /** Whether the line's item is tracked by serial number, so draft editing keeps showing the serial picker. */
+  isSerialized: z.boolean().optional(),
   /** Printed under the item name, one row per line; `null` when there are none. */
   details: z.string().nullable().optional(),
   /** What one unit cost, as the viewer may know it: the real cost for a Super Admin, the shown cost for everyone else. */
