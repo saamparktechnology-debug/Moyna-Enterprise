@@ -25,14 +25,15 @@ import { drawBodyProducts } from './product-pdf.js';
 export { amountInWords };
 export type { PdfParty };
 
-/** The table's columns: Sl, Description, HSN/SAC, Quantity, Rate, Amount. Each entry is where the column starts. */
+/** The table's columns: Sl, Description, HSN/SAC, Quantity, Rate, Discount, Amount. Each entry is where the column starts. */
 const COL = {
   sl: INNER.left,
-  desc: 58,
-  hsn: 303,
-  qty: 358,
-  rate: 408,
-  amount: 480,
+  desc: 52,
+  hsn: 260,
+  qty: 310,
+  rate: 354,
+  disc: 426,
+  amount: 490,
   end: INNER.right,
 };
 const ROW = 12;
@@ -118,9 +119,10 @@ interface BodyRow {
 
 const DESC_WIDTH = COL.hsn - COL.desc - 8;
 
-/** The rows an invoice line takes in the description column: its name, its details, the serial number, the discount. */
+/** The rows an invoice line takes in the description column: its name, its details, and the serial number. */
 function rowsFor(line: Invoice['lines'][number]): BodyRow[] {
-  const rows: BodyRow[] = [{ text: line.itemName, size: 10, main: 'name' }];
+  const title = line.isFreeGift ? `${line.itemName} (FREE GIFT)` : line.itemName;
+  const rows: BodyRow[] = [{ text: title, size: 10, main: 'name' }];
   const serial: BodyRow | null = line.serialNo
     ? { text: `${isVehicle(line) ? 'CH No' : 'S/N'}- ${line.serialNo}`, size: 10 }
     : null;
@@ -145,8 +147,6 @@ function rowsFor(line: Invoice['lines'][number]): BodyRow[] {
     );
   }
   if (serial && !placed) rows.push(serial);
-  if (Number(line.discountAmount) > 0)
-    rows.push({ text: `Less discount Rs. ${inr(line.discountAmount)}`, size: 8, indent: 8 });
   return rows;
 }
 const heightOf = (line: Invoice['lines'][number]): number => rowsFor(line).length * ROW + 6;
@@ -159,18 +159,19 @@ function tableHead(page: Page, top: number): void {
     [COL.desc, COL.hsn, 'Description'],
     [COL.hsn, COL.qty, 'HSN/SAC'],
     [COL.qty, COL.rate, 'Quantity'],
-    [COL.rate, COL.amount, 'Rate'],
+    [COL.rate, COL.disc, 'Rate'],
+    [COL.disc, COL.amount, 'Discount'],
     [COL.amount, COL.end, 'Amount'],
   ];
   for (const [from, to, text] of heads) {
-    const width = text.length * 5.6;
-    page.text(from + (to - from - width) / 2, top - 14, text, 10, true);
+    const width = text.length * 5.0;
+    page.text(from + (to - from - width) / 2, top - 14, text, 9, true);
   }
 }
 
 /** The ruled columns of the table, from the header down to `bottom`. */
 function tableColumns(page: Page, top: number, bottom: number): void {
-  for (const x of [COL.desc, COL.hsn, COL.qty, COL.rate, COL.amount])
+  for (const x of [COL.desc, COL.hsn, COL.qty, COL.rate, COL.disc, COL.amount])
     page.line(x, top - 20, x, bottom, 0.8);
   page.line(INNER.left, top - 20, INNER.left, bottom, 0.8);
   page.line(INNER.right, top - 20, INNER.right, bottom, 0.8);
@@ -227,19 +228,22 @@ export function buildInvoicePdf(
           RED,
         );
       const buyerWidth = 372;
+      const buyerPhones = [invoice.customerPhone, invoice.customerSecondaryPhone]
+        .filter(Boolean)
+        .join(' / ');
       ruledLine(
         page,
         INNER.left + 4,
         662,
-        buyerWidth - 130,
+        200,
         `Buyer's name - ${invoice.customerName}`,
       );
       ruledLine(
         page,
-        INNER.left + buyerWidth - 120,
+        INNER.left + 210,
         662,
-        124,
-        `Mob:- ${invoice.customerPhone ?? ''}`,
+        166,
+        `Mob:- ${buyerPhones}`,
       );
       ruledLine(page, INNER.left + 4, 644, buyerWidth, `Address- ${invoice.customerAddress ?? ''}`);
       const extra = [
@@ -288,10 +292,23 @@ export function buildInvoicePdf(
           : 0;
       body.forEach((row, rowIndex) => {
         if (rowIndex === 0) {
-          page.text(COL.sl + 6, y, String(firstNumber + index + 1), 10, true);
-          if (gst && line.hsnCode) page.text(COL.hsn + 6, y, line.hsnCode, 10, true);
-          if (line.qty > 1) page.right(COL.amount - 6, y, inr(line.unitPrice), 10, true);
-          page.right(COL.end - 5, y, inr(line.taxableAmount), 10, true);
+          page.text(COL.sl + 5, y, String(firstNumber + index + 1), 9, true);
+          if (gst && line.hsnCode) page.text(COL.hsn + 4, y, line.hsnCode, 9, true);
+          page.right(
+            COL.disc - 4,
+            y,
+            line.isFreeGift ? 'FREE' : inr(line.unitPrice),
+            9,
+            true,
+          );
+          page.right(
+            COL.amount - 4,
+            y,
+            !line.isFreeGift && Number(line.discountAmount) > 0 ? inr(line.discountAmount) : '-',
+            9,
+            true,
+          );
+          page.right(COL.end - 4, y, inr(line.taxableAmount), 9, true);
         }
         if (row.arrow) page.arrow(COL.desc + 6, y, 7);
         page.text(
@@ -302,7 +319,7 @@ export function buildInvoicePdf(
           row.size >= 10,
         );
         const qty = row.qty ?? (rowIndex === Math.max(qtyAt, 0) ? String(line.qty) : undefined);
-        if (qty !== undefined) page.text(COL.qty + 22, y, qty, 10, true);
+        if (qty !== undefined) page.text(COL.qty + 16, y, qty, 9, true);
         y -= ROW;
       });
       y -= 6;
@@ -317,19 +334,66 @@ export function buildInvoicePdf(
     });
 
     if (isLast) {
-      // Left: the value in words and the terms.
-      const words = wrap(`Total Value (in Word)- ${wordsUpper(invoice.total)}`, 318, 10, true);
+      // Left: the value in words, payment details, and the terms.
+      const ps = invoice.paymentSummary;
+      const words = wrap(`Total Value (in Word)- ${wordsUpper(invoice.total)}`, 318, 9, true);
       words
-        .slice(0, 3)
+        .slice(0, ps ? 2 : 3)
         .forEach((text, index) =>
-          page.text(INNER.left + 4, TOTALS_TOP - 16 - index * 13, text, 10, true),
+          page.text(INNER.left + 4, TOTALS_TOP - 14 - index * 12, text, 9, true),
         );
-      if (company.terms)
-        wrap(`1. ${company.terms}`, 318, 10, true)
-          .slice(0, 3)
-          .forEach((text, index) =>
-            page.text(INNER.left + 4, TOTALS_TOP - 78 - index * 13, text, 10, true),
-          );
+      if (ps) {
+        let py = TOTALS_TOP - 46;
+        page.text(INNER.left + 4, py, 'Payment Details:', 9, true);
+        py -= 12;
+        const summaryParts = [
+          `Paid: Rs. ${inr(ps.paid)}`,
+          ...(Number(ps.credited) > 0 ? [`Credited: Rs. ${inr(ps.credited)}`] : []),
+          `Due: Rs. ${inr(ps.due)}`,
+        ];
+        page.text(INNER.left + 4, py, fit(summaryParts.join('  |  '), 318, 9), 9, true);
+        py -= 12;
+        if (ps.payments.length === 0) {
+          page.text(INNER.left + 4, py, 'Mode: Unpaid (no payments recorded yet)', 8);
+        } else {
+          const shown = ps.payments.slice(0, 3);
+          for (const entry of shown) {
+            const ref = entry.reference ? ` [${entry.reference}]` : '';
+            const line = `${entry.paidOn} - ${entry.modeName} (${entry.receiptNo})${ref}: Rs. ${inr(entry.amount)}`;
+            page.text(INNER.left + 4, py, fit(line, 318, 8), 8);
+            py -= 11;
+          }
+          if (ps.payments.length > 3) {
+            page.text(INNER.left + 4, py, `+${ps.payments.length - 3} more payment(s)`, 8);
+          }
+        }
+        const serviceCount = invoice.freeServiceCount ?? invoice.freeServices?.length ?? 0;
+        if (serviceCount > 0) {
+          const planLabel = invoice.servicePlanName ? `${invoice.servicePlanName} — ` : '';
+          const serviceText = `Free Servicing: ${planLabel}${serviceCount} free ${serviceCount === 1 ? 'service' : 'services'}${invoice.freeServiceNotes ? ` (${invoice.freeServiceNotes})` : ''}`;
+          page.text(INNER.left + 4, 106, fit(serviceText, 318, 8), 8, true);
+        }
+        if (company.terms)
+          wrap(`1. ${company.terms}`, 318, 9, true)
+            .slice(0, 2)
+            .forEach((text, index) =>
+              page.text(INNER.left + 4, 92 - index * 11, text, 9, true),
+            );
+      } else {
+        const serviceCount = invoice.freeServiceCount ?? invoice.freeServices?.length ?? 0;
+        if (serviceCount > 0) {
+          const planLabel = invoice.servicePlanName ? `${invoice.servicePlanName} — ` : '';
+          const serviceText = `Free Servicing: ${planLabel}${serviceCount} free ${serviceCount === 1 ? 'service' : 'services'}${invoice.freeServiceNotes ? ` (${invoice.freeServiceNotes})` : ''}`;
+          page.text(INNER.left + 4, TOTALS_TOP - 58, fit(serviceText, 318, 9), 9, true);
+        }
+        if (company.terms) {
+          wrap(`1. ${company.terms}`, 318, 10, true)
+            .slice(0, 3)
+            .forEach((text, index) =>
+              page.text(INNER.left + 4, TOTALS_TOP - 78 - index * 13, text, 10, true),
+            );
+        }
+      }
 
       // Right: the GST rows, the round off and the total, each in its own ruled row.
       const gstRows = gst ? taxRows(invoice) : [];

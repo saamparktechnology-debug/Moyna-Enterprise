@@ -8,6 +8,8 @@ import { BillingController } from './billing.controller.js';
 import { CreditNotesController } from './credit-notes.controller.js';
 import { CreditNotesService } from './credit-notes.service.js';
 import { BillingService } from './billing.service.js';
+import { ServicePlansController } from './service-plans.controller.js';
+import { ServicePlansService } from './service-plans.service.js';
 
 @Module({
   imports: [
@@ -17,8 +19,8 @@ import { BillingService } from './billing.service.js';
     QuotationsModule,
     forwardRef(() => MessagingModule),
   ],
-  controllers: [BillingController, CreditNotesController],
-  providers: [BillingService, CreditNotesService],
-  exports: [BillingService, CreditNotesService],
+  controllers: [BillingController, CreditNotesController, ServicePlansController],
+  providers: [BillingService, CreditNotesService, ServicePlansService],
+  exports: [BillingService, CreditNotesService, ServicePlansService],
 })
 export class BillingModule {}

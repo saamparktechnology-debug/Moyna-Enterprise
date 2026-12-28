@@ -28,6 +28,7 @@ import {
   deactivateStaff,
   finalizePayroll,
   generatePayroll,
+  getAttendanceBook,
   getMyAttendance,
   getMyStaff,
   listAttendance,
@@ -81,6 +82,13 @@ export const useAttendance = (params: AttendanceListParams) =>
     queryKey: [KEY, 'attendance', params],
     queryFn: () => listAttendance(params),
     placeholderData: keepPreviousData,
+  });
+export const useAttendanceBook = (month: string, enabled = true) =>
+  useQuery({
+    queryKey: [KEY, 'attendance-book', month],
+    queryFn: () => getAttendanceBook(month),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 export const useLeave = (params: LeaveListParams) =>
   useQuery({

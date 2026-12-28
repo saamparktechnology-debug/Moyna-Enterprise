@@ -1,5 +1,6 @@
 //apps/web/src/features/hr/hr-api.ts
 import {
+  AttendanceBookResponseSchema,
   AttendanceListResponseSchema,
   AttendanceSchema,
   DepartmentListResponseSchema,
@@ -18,6 +19,7 @@ import {
 import type {
   ApproveLeaveRequest,
   Attendance,
+  AttendanceBookResponse,
   AttendanceListResponse,
   CancelLeaveRequest,
   CorrectAttendanceRequest,
@@ -130,6 +132,8 @@ export const checkOut = (): Promise<Attendance> =>
   api.post('/attendance/check-out', {}, AttendanceSchema);
 export const listAttendance = (params: AttendanceListParams): Promise<AttendanceListResponse> =>
   api.get(`/attendance?${query({ ...params })}`, AttendanceListResponseSchema);
+export const getAttendanceBook = (month: string): Promise<AttendanceBookResponse> =>
+  api.get(`/attendance/book?${query({ month })}`, AttendanceBookResponseSchema);
 export const correctAttendance = (values: CorrectAttendanceRequest): Promise<Attendance> =>
   api.put('/attendance/correct', values, AttendanceSchema);
 

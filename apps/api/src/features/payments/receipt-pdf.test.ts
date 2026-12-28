@@ -60,6 +60,16 @@ describe('buildReceiptPdf', () => {
     expect(out).toContain('adjusted against the tax invoice');
   });
 
+  it('prints the payment note and secondary phone when provided', () => {
+    const out = text({
+      ...base,
+      customerSecondaryPhone: '9876543210',
+      note: 'Booking advance for blue TOTO delivery next week',
+    });
+    expect(out).toContain('Mob:- 9000000001 / 9876543210');
+    expect(out).toContain('Note: Booking advance for blue TOTO delivery next week');
+  });
+
   it('says plainly when the payment was reversed', () => {
     const out = text({ ...base, reversed: { on: '2026-10-13', reason: 'Cheque bounced' } });
     expect(out).toContain('REVERSED on 2026-10-13');

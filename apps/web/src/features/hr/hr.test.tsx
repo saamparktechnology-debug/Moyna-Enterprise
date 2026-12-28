@@ -890,7 +890,12 @@ const punch = (over: Partial<Punch> = {}): Punch => ({
   ...over,
 });
 const PUNCH_EDITOR = [...MANAGER, 'attendance.edit_punches'];
-const punchList = (items: Punch[]) => ({ date: '2026-10-10', dutyMinutes: 480, items });
+const punchList = (items: Punch[], openPunches: Punch[] = []) => ({
+  date: '2026-10-10',
+  dutyMinutes: 480,
+  items,
+  openPunches,
+});
 
 describe('my day with several punches', () => {
   it('lists today’s punches and the hours worked against a full day, and offers another punch in', async () => {
@@ -1082,6 +1087,81 @@ describe('punches, for managers', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save punch' }));
     expect(
       await within(dialog).findByText('That overlaps another punch of the same person'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows open punches needing checkout and lets a punch editor open the close dialog in one click', async () => {
+    const staleOpen = punch({
+      id: 'pn-open-1',
+      workDate: '2026-10-01',
+      punchedInAt: '2026-10-01T04:00:00.000Z',
+      punchedOutAt: null,
+      minutes: null,
+    });
+    open(
+      handlers(PUNCH_EDITOR, {
+        'GET /api/attendance/punches?*': () => jsonResponse(punchList([], [staleOpen])),
+      }),
+    );
+    await tab('Punches');
+    const banner = await screen.findByRole('region', { name: 'Open punches' });
+    expect(within(banner).getByText(/Open punches needing checkout \(1\)/)).toBeInTheDocument();
+    expect(within(banner).getByText(/2026-10-01/)).toBeInTheDocument();
+    await userEvent.click(
+      within(banner).getByRole('button', { name: 'Close open punch of Asha Rao on 2026-10-01' }),
+    );
+    expect(await screen.findByRole('dialog', { name: 'Change a punch' })).toBeInTheDocument();
+  });
+});
+
+describe('monthly attendance book', () => {
+  const bookResponse = {
+    month: '2026-10',
+    daysInMonth: 3,
+    dutyMinutes: 480,
+    dates: [
+      { date: '2026-10-01', day: 1, weekday: 'THU' as const },
+      { date: '2026-10-02', day: 2, weekday: 'FRI' as const },
+      { date: '2026-10-03', day: 3, weekday: 'SAT' as const },
+    ],
+    rows: [
+      {
+        staffId: STAFF_ID,
+        staffName: 'Asha Rao',
+        employeeCode: 'E-001',
+        department: 'SALES',
+        designation: 'Salesperson',
+        days: [
+          { date: '2026-10-01', code: 'P' as const, workedMinutes: 480, note: null },
+          { date: '2026-10-02', code: 'HD' as const, workedMinutes: 240, note: null },
+          { date: '2026-10-03', code: 'A' as const, workedMinutes: 0, note: null },
+        ],
+        totals: {
+          present: 1,
+          halfDay: 1,
+          open: 0,
+          leave: 0,
+          absent: 1,
+          off: 0,
+          workedMinutes: 720,
+        },
+      },
+    ],
+  };
+
+  it('is shown to managers, displays daily status codes and totals, and filters by staff search', async () => {
+    open(
+      handlers(MANAGER, {
+        'GET /api/attendance/book?*': () => jsonResponse(bookResponse),
+      }),
+    );
+    await tab('Attendance book');
+    const table = await screen.findByRole('table', { name: 'Monthly attendance book' });
+    expect(within(table).getByText('Asha Rao')).toBeInTheDocument();
+    expect(within(table).getByText('12 h')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Find staff in attendance book'), 'nobody');
+    expect(
+      await screen.findByText('No staff matched that search in this month.'),
     ).toBeInTheDocument();
   });
 });

@@ -14,6 +14,8 @@ import { AuthModule } from './features/auth/auth.module.js';
 import { AssemblyModule } from './features/assembly/assembly.module.js';
 import { MessagingModule } from './features/messaging/messaging.module.js';
 import { BillingModule } from './features/billing/billing.module.js';
+import { VehiclesModule } from './features/vehicles/vehicles.module.js';
+import { ExpensesModule } from './features/expenses/expenses.module.js';
 import { BrokersModule } from './features/brokers/brokers.module.js';
 import { HrModule } from './features/hr/hr.module.js';
 import { LeadsModule } from './features/leads/leads.module.js';
@@ -55,6 +57,8 @@ export class AppModule {
         ItemsModule,
         CustomersModule,
         BillingModule,
+        VehiclesModule,
+        ExpensesModule,
         AssemblyModule,
         MessagingModule,
         PaymentsModule,

@@ -22,6 +22,7 @@ import { CreditNoteRequestDialog } from './credit-note-dialogs';
 import { CreditNotesTab } from './credit-notes-tab';
 import { InvoiceDetailDialog } from './invoice-detail-dialog';
 import { InvoiceFormDialog } from './invoice-form-dialog';
+import { ServicePlansTab } from './service-plans-tab';
 import { useInvoices } from './use-billing';
 
 const DEFAULTS = {
@@ -38,6 +39,7 @@ type Dialogs =
 const SECTIONS = [
   { id: 'invoices', label: 'Invoices' },
   { id: 'credit-notes', label: 'Credit notes' },
+  { id: 'service-plans', label: 'Servicing master' },
 ] as const;
 
 export function InvoicesPage() {
@@ -199,12 +201,16 @@ export function InvoicesPage() {
         <SectionPanel idPrefix="sales" id="credit-notes">
           <CreditNotesTab />
         </SectionPanel>
+      ) : section === 'service-plans' ? (
+        <SectionPanel idPrefix="sales" id="service-plans">
+          <ServicePlansTab />
+        </SectionPanel>
       ) : (
         <SectionPanel idPrefix="sales" id="invoices">
           <DataTableToolbar
             search={searchText}
             onSearchChange={setSearchText}
-            searchPlaceholder="Invoice number or customer"
+            searchPlaceholder="Invoice no, customer, phone, address or item"
             chips={chips}
             onClearFilters={clearFilters}
             onRefresh={query.refetch}

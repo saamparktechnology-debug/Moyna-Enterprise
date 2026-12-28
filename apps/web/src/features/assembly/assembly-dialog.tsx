@@ -165,6 +165,7 @@ export function AssemblyDialog({
   const [categoryId, setCategoryId] = useState('');
   const [unitCode, setUnitCode] = useState('');
   const [isSerialized, setIsSerialized] = useState(false);
+  const [isVehicle, setIsVehicle] = useState(false);
   const [hsnCode, setHsnCode] = useState('');
   const [taxRate, setTaxRate] = useState('');
   const categories = useCategories().data ?? [];
@@ -199,6 +200,7 @@ export function AssemblyDialog({
               categoryId,
               unitCode,
               isSerialized,
+              isVehicle,
               hsnCode: hsnCode.trim() === '' ? null : hsnCode.trim(),
               taxRate: taxRate === '' ? null : taxRate,
             },
@@ -398,6 +400,14 @@ export function AssemblyDialog({
                 onChange={(event) => setIsSerialized(event.target.checked)}
               />
               It has a serial number of its own, like a vehicle (made one at a time)
+            </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={isVehicle}
+                onChange={(event) => setIsVehicle(event.target.checked)}
+              />
+              This item is a vehicle (tracks insurance, RTO registration, finance &amp; delivery)
             </label>
           </>
         )}

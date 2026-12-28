@@ -18,9 +18,11 @@ export interface ReceiptPdfData {
   paidOn: string;
   customerName: string;
   customerPhone: string | null;
+  customerSecondaryPhone?: string | null;
   customerAddress: string | null;
   modeName: string;
   reference: string | null;
+  note?: string | null;
   amount: string;
   /** Set when the money is an advance for a quotation. */
   advance: {
@@ -54,8 +56,9 @@ export function buildReceiptPdf(data: ReceiptPdfData): Buffer {
       'F2',
       [0.8, 0.12, 0.12],
     );
-  ruledLine(page, INNER.left + 4, 662, 242, `Received from - ${data.customerName}`);
-  ruledLine(page, INNER.left + 254, 662, 120, `Mob:- ${data.customerPhone ?? ''}`);
+  const mobText = [data.customerPhone, data.customerSecondaryPhone].filter(Boolean).join(' / ');
+  ruledLine(page, INNER.left + 4, 662, 200, `Received from - ${data.customerName}`);
+  ruledLine(page, INNER.left + 210, 662, 164, `Mob:- ${mobText}`);
   ruledLine(page, INNER.left + 4, 644, 370, `Address- ${data.customerAddress ?? ''}`);
   page.frame(412, 616, INNER.right - 412, 70, 0.8);
   page.text(418, 672, `Date:- ${data.paidOn}`, 10, true);
@@ -102,6 +105,16 @@ export function buildReceiptPdf(data: ReceiptPdfData): Buffer {
       page.text(INNER.left + 4, y, line, 10);
       y -= 13;
     });
+  }
+  const cleanNote = data.note?.trim();
+  if (cleanNote) {
+    y -= 6;
+    wrap(`Note: ${cleanNote}`, INNER.right - INNER.left - 8, 10, true)
+      .slice(0, 4)
+      .forEach((line) => {
+        page.text(INNER.left + 4, y, line, 10, true);
+        y -= 13;
+      });
   }
   if (data.reversed)
     page.text(

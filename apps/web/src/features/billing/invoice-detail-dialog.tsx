@@ -38,7 +38,7 @@ export function InvoiceDetailDialog({
 }: InvoiceDetailDialogProps) {
   const { can } = useAuth();
   const query = useInvoice(invoiceId);
-  const { issue, discard, cancel, reissue } = useInvoiceMutations();
+  const { issue, discard, cancel, reissue, completeFreeService } = useInvoiceMutations();
   const [problem, setProblem] = useState<Problem | null>(null);
   const [overrideReason, setOverrideReason] = useState('');
   const [sendOpen, setSendOpen] = useState(false);
@@ -47,7 +47,14 @@ export function InvoiceDetailDialog({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const invoice = query.data;
-  const busy = issue.isPending || discard.isPending || cancel.isPending || reissue.isPending;
+  const [completingServiceId, setCompletingServiceId] = useState<string | null>(null);
+  const [serviceNote, setServiceNote] = useState('');
+  const busy =
+    issue.isPending ||
+    discard.isPending ||
+    cancel.isPending ||
+    reissue.isPending ||
+    completeFreeService.isPending;
 
   const run = async (action: () => Promise<void>) => {
     setProblem(null);
@@ -122,10 +129,14 @@ export function InvoiceDetailDialog({
                 {invoice.customerName}
                 {invoice.customerGstin ? ` · GSTIN ${invoice.customerGstin}` : ''}
               </dd>
-              {invoice.customerPhone ? (
+              {invoice.customerPhone || invoice.customerSecondaryPhone ? (
                 <>
                   <dt className="text-muted-foreground">Mobile</dt>
-                  <dd>{invoice.customerPhone}</dd>
+                  <dd>
+                    {[invoice.customerPhone, invoice.customerSecondaryPhone]
+                      .filter(Boolean)
+                      .join(' / ')}
+                  </dd>
                 </>
               ) : null}
               {invoice.customerAddress ? (
@@ -208,6 +219,11 @@ export function InvoiceDetailDialog({
                   cell: (line) => (
                     <>
                       {line.itemCode} · {line.itemName}
+                      {line.isFreeGift ? (
+                        <span className="ml-2 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+                          Free gift
+                        </span>
+                      ) : null}
                       {detailRows(line.details).map((row, rowIndex) => (
                         <span
                           key={rowIndex}
@@ -287,6 +303,173 @@ export function InvoiceDetailDialog({
                 </>
               ) : null}
             </dl>
+            {invoice.paymentSummary ? (
+              <section
+                aria-label="Payment details"
+                className="mt-4 rounded-lg border bg-muted/20 p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-medium">Payment details</h3>
+                  <div className="tabular flex flex-wrap gap-4">
+                    <span>
+                      Paid: <strong>{invoice.paymentSummary.paid}</strong>
+                    </span>
+                    {Number(invoice.paymentSummary.credited) > 0 ? (
+                      <span>
+                        Credited: <strong>{invoice.paymentSummary.credited}</strong>
+                      </span>
+                    ) : null}
+                    <span>
+                      Due:{' '}
+                      <strong
+                        className={
+                          Number(invoice.paymentSummary.due) > 0
+                            ? 'text-destructive'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }
+                      >
+                        {invoice.paymentSummary.due}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+                {invoice.paymentSummary.payments.length > 0 ? (
+                  <SimpleTable
+                    label="Recorded payments"
+                    rows={invoice.paymentSummary.payments}
+                    getRowKey={(entry) => entry.paymentId}
+                    className="mt-2"
+                    columns={[
+                      { header: 'Date', cell: (entry) => entry.paidOn },
+                      { header: 'Receipt', cell: (entry) => entry.receiptNo },
+                      { header: 'Mode', cell: (entry) => entry.modeName },
+                      { header: 'Reference', cell: (entry) => entry.reference ?? '—' },
+                      { header: 'Amount', align: 'right', cell: (entry) => entry.amount },
+                    ]}
+                  />
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">No payments recorded yet.</p>
+                )}
+              </section>
+            ) : null}
+            {invoice.freeServiceCount && invoice.freeServiceCount > 0 ? (
+              <section
+                aria-label="Free servicing"
+                className="mt-4 rounded-lg border bg-muted/20 p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-medium">
+                    Free servicing
+                    {invoice.servicePlanName ? ` — ${invoice.servicePlanName}` : ''}
+                  </h3>
+                  <span className="text-xs text-muted-foreground">
+                    {invoice.freeServiceCount} free{' '}
+                    {invoice.freeServiceCount === 1 ? 'service' : 'services'}
+                    {invoice.freeServiceNotes ? ` · ${invoice.freeServiceNotes}` : ''}
+                  </span>
+                </div>
+                {invoice.freeServices && invoice.freeServices.length > 0 ? (
+                  <>
+                    <SimpleTable
+                      label="Free servicing schedule"
+                      rows={invoice.freeServices}
+                      getRowKey={(svc) => svc.id}
+                      className="mt-2"
+                      columns={[
+                        { header: '#', cell: (svc) => `Service ${svc.serviceNo}` },
+                        { header: 'Due date', cell: (svc) => svc.dueDate ?? '—' },
+                        {
+                          header: 'Status',
+                          cell: (svc) =>
+                            svc.status === 'COMPLETED'
+                              ? `Completed${svc.completedOn ? ` (${svc.completedOn})` : ''}${svc.completedByName ? ` by ${svc.completedByName}` : ''}`
+                              : svc.status === 'CANCELLED'
+                                ? 'Cancelled'
+                                : 'Pending',
+                        },
+                        { header: 'Notes', cell: (svc) => svc.notes ?? '—' },
+                        ...(invoice.status === 'ISSUED' && can('invoices.create')
+                          ? [
+                              {
+                                header: 'Action',
+                                align: 'right' as const,
+                                cell: (svc: NonNullable<Invoice['freeServices']>[number]) =>
+                                  svc.status === 'PENDING' ? (
+                                    completingServiceId === svc.id ? (
+                                      <div className="flex items-center justify-end gap-1">
+                                        <Input
+                                          aria-label={`Completion notes for service ${svc.serviceNo}`}
+                                          placeholder="Optional notes"
+                                          value={serviceNote}
+                                          onChange={(event) => setServiceNote(event.target.value)}
+                                          className="h-8 w-40"
+                                        />
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          disabled={busy}
+                                          onClick={() =>
+                                            void run(async () => {
+                                              await completeFreeService.mutateAsync({
+                                                invoiceId: invoice.id,
+                                                serviceId: svc.id,
+                                                values: serviceNote.trim()
+                                                  ? {
+                                                      rowVersion: svc.rowVersion,
+                                                      notes: serviceNote.trim(),
+                                                    }
+                                                  : { rowVersion: svc.rowVersion },
+                                              });
+                                              setCompletingServiceId(null);
+                                              setServiceNote('');
+                                            })
+                                          }
+                                        >
+                                          Save
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="secondary"
+                                          disabled={busy}
+                                          onClick={() => {
+                                            setCompletingServiceId(null);
+                                            setServiceNote('');
+                                          }}
+                                        >
+                                          Cancel
+                                        </Button>
+                                      </div>
+                                    ) : (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={busy}
+                                        onClick={() => {
+                                          setCompletingServiceId(svc.id);
+                                          setServiceNote('');
+                                        }}
+                                      >
+                                        Mark completed
+                                      </Button>
+                                    )
+                                  ) : (
+                                    '—'
+                                  ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </>
+                ) : (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Free servicing schedule will be generated when this invoice is issued.
+                  </p>
+                )}
+              </section>
+            ) : null}
             <GiftPhotoPanel
               invoice={invoice}
               editable={invoice.status === 'DRAFT' && can('invoices.create')}

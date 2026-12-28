@@ -11,6 +11,8 @@ import { PurchasingPage } from '@/features/purchasing/purchasing-page';
 import { TransfersPage } from '@/features/transfers/transfers-page';
 import { BranchesPage } from '@/features/branches/branches-page';
 import { InvoicesPage } from '@/features/billing/invoices-page';
+import { VehiclesPage } from '@/features/vehicles/vehicles-page';
+import { ExpensesPage } from '@/features/expenses/expenses-page';
 import { BrokersPage } from '@/features/brokers/brokers-page';
 import { AssemblyPage } from '@/features/assembly/assembly-page';
 import { MessagesPage } from '@/features/messages/messages-page';
@@ -38,6 +40,8 @@ const IMPLEMENTED_PATHS = new Set([
   '/roles',
   '/customers',
   '/sales',
+  '/vehicles',
+  '/expenses',
   '/payments',
   '/leads',
   '/brokers',
@@ -116,6 +120,22 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="invoices.view">
                 <InvoicesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'vehicles',
+            element: (
+              <RequirePermission permission="invoices.view">
+                <VehiclesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'expenses',
+            element: (
+              <RequirePermission permission="payments.view">
+                <ExpensesPage />
               </RequirePermission>
             ),
           },

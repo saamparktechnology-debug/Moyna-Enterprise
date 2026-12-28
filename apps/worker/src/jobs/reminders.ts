@@ -211,6 +211,45 @@ const unpaidCommission: Query = async (client, ctx) => {
   }));
 };
 
+const expenseAlerts: Query = async (client, ctx) => {
+  const { rows } = await client.query<{
+    branch_id: string;
+    recurring_expense_id: string | null;
+    title: string;
+    due_date: string;
+    amount: string;
+    is_overdue: boolean;
+    is_variable_amount: boolean;
+    repeat_overdue_daily: boolean;
+  }>(
+    `SELECT branch_id, recurring_expense_id, title, due_date::text, amount::text,
+            is_overdue, is_variable_amount, repeat_overdue_daily
+     FROM worker_alert_expenses($1::date)`,
+    [ctx.today],
+  );
+  return rows.map((row) => {
+    const kind = row.is_overdue ? 'EXPENSE_OVERDUE' : 'EXPENSE_DUE_SOON';
+    const amtText = row.is_variable_amount && Number(row.amount) === 0 ? 'variable amount' : rupees(row.amount);
+    const refId = row.recurring_expense_id ?? row.title;
+    const key =
+      row.is_overdue && row.repeat_overdue_daily
+        ? `${kind}:${refId}:${row.due_date}:${ctx.today}`
+        : `${kind}:${refId}:${row.due_date}`;
+    return {
+      kind,
+      branchId: row.branch_id,
+      userId: null,
+      permission: 'payments.create',
+      title: row.is_overdue ? `Overdue expense: ${row.title}` : `Upcoming expense: ${row.title}`,
+      message: row.is_overdue
+        ? `${row.title} (${amtText}) was due on ${row.due_date} and is still unpaid.`
+        : `${row.title} (${amtText}) is due on ${row.due_date}.`,
+      link: '/expenses',
+      key,
+    };
+  });
+};
+
 const QUERIES: Query[] = [
   followups,
   paymentDue,
@@ -220,6 +259,7 @@ const QUERIES: Query[] = [
   purchaseMismatches,
   pendingKyc,
   unpaidCommission,
+  expenseAlerts,
 ];
 
 /** Active users to tell: the named user, or whoever holds the permission in the branch (a Super Admin holds all). */

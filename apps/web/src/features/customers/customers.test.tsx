@@ -167,6 +167,7 @@ describe('creating and editing a customer', () => {
     expect(bodyOf(calls, 'POST /api/customers')).toEqual({
       name: 'New Person',
       phone: '9000000012',
+      secondaryPhone: null,
       email: null,
       address: null,
       stateCode: null,

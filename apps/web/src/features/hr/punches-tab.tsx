@@ -298,6 +298,43 @@ export function PunchesTab() {
           </Select>
         </label>
       </DataTableToolbar>
+      {(query.data?.openPunches?.length ?? 0) > 0 ? (
+        <div
+          role="region"
+          aria-label="Open punches"
+          className="mb-4 rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-sm"
+        >
+          <div className="font-medium text-amber-950">
+            Open punches needing checkout ({query.data?.openPunches?.length})
+          </div>
+          <ul className="mt-2 divide-y divide-amber-200/80">
+            {(query.data?.openPunches ?? []).map((open) => (
+              <li
+                key={open.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-1.5 first:pt-0 last:pb-0"
+              >
+                <span className="text-amber-950">
+                  <span className="font-medium">{open.staffName}</span>{' '}
+                  <span className="text-xs text-amber-800">({open.employeeCode})</span> — punched in{' '}
+                  <span className="font-medium">
+                    {open.workDate} at {timeOf(open.punchedInAt)}
+                  </span>
+                </span>
+                {canEdit ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`Close open punch of ${open.staffName} on ${open.workDate}`}
+                    onClick={() => setTarget({ kind: 'edit', punch: open })}
+                  >
+                    Close punch
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {query.isPending ? (
         <LoadingState label="Loading the punches…" rows={3} />
       ) : query.isError ? (

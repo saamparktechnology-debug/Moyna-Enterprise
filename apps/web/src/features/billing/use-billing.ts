@@ -2,22 +2,29 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CancelInvoiceRequest,
+  CompleteFreeServiceRequest,
   CreateInvoiceRequest,
+  CreateServicePlanRequest,
   IssueInvoiceRequest,
   UpdateInvoiceRequest,
+  UpdateServicePlanRequest,
 } from '@erp/contracts';
 import { listSerialUnits } from '../inventory/inventory-api';
 import {
   cancelInvoice,
+  completeFreeService,
   createInvoice,
+  createServicePlan,
   deleteGiftPhoto,
   discardInvoice,
   getInvoice,
   issueInvoice,
   listInvoices,
+  listServicePlans,
   previewInvoice,
   reissueInvoice,
   updateInvoice,
+  updateServicePlan,
   uploadGiftPhoto,
 } from './billing-api';
 import type { InvoiceListParams } from './billing-api';
@@ -55,6 +62,30 @@ export function useSellableUnits(itemId: string, branchId: string) {
       listSerialUnits({ page: 1, pageSize: 100, search: '', state: 'AVAILABLE', itemId, branchId }),
     enabled: itemId !== '' && branchId !== '',
   });
+}
+
+export function useServicePlans(activeOnly = false, enabled = true) {
+  return useQuery({
+    queryKey: ['service-plans', activeOnly ? 'active' : 'all'],
+    queryFn: () => listServicePlans(activeOnly),
+    enabled,
+  });
+}
+
+export function useServicePlanMutations() {
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['service-plans'] });
+  return {
+    create: useMutation({
+      mutationFn: (values: CreateServicePlanRequest) => createServicePlan(values),
+      onSuccess: refresh,
+    }),
+    update: useMutation({
+      mutationFn: ({ id, values }: { id: string; values: UpdateServicePlanRequest }) =>
+        updateServicePlan(id, values),
+      onSuccess: refresh,
+    }),
+  };
 }
 
 export function useInvoiceMutations() {
@@ -100,6 +131,18 @@ export function useInvoiceMutations() {
     reissue: useMutation({
       mutationFn: ({ id, values }: { id: string; values: CancelInvoiceRequest }) =>
         reissueInvoice(id, values),
+      onSuccess: refresh,
+    }),
+    completeFreeService: useMutation({
+      mutationFn: ({
+        invoiceId,
+        serviceId,
+        values,
+      }: {
+        invoiceId: string;
+        serviceId: string;
+        values: CompleteFreeServiceRequest;
+      }) => completeFreeService(invoiceId, serviceId, values),
       onSuccess: refresh,
     }),
   };

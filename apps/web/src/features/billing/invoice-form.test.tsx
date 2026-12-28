@@ -9,6 +9,7 @@ import {
   CUSTOMER_ID,
   ITEM_ID,
   SERIAL_ITEM_ID,
+  SERVICE_PLAN_ID,
   UNIT_ID,
   billingHandlers,
   makeInvoice,
@@ -203,6 +204,26 @@ describe('writing an invoice', () => {
       rowVersion: 4,
       customerId: CUSTOMER_ID,
       lines: [{ unitPrice: '1100.00', qty: 2 }],
+    });
+  });
+
+  it('sends the selected free servicing plan when creating a draft', async () => {
+    const { dialog, calls } = await openNew({
+      'POST /api/invoices': () =>
+        jsonResponse(makeInvoice({ id: 'inv-10', servicePlanId: SERVICE_PLAN_ID }), 201),
+      'GET /api/invoices/inv-10': () =>
+        jsonResponse(makeInvoice({ id: 'inv-10', servicePlanId: SERVICE_PLAN_ID })),
+    });
+    await fillPlainLine(dialog);
+    const planSelect = await within(dialog).findByLabelText('Free servicing plan');
+    await waitFor(() =>
+      expect(within(planSelect).getByText(/Standard 3 Free Services/)).toBeInTheDocument(),
+    );
+    await userEvent.selectOptions(planSelect, SERVICE_PLAN_ID);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText('Draft invoice created')).toBeInTheDocument();
+    expect(bodyOf(calls, 'POST /api/invoices')).toMatchObject({
+      servicePlanId: SERVICE_PLAN_ID,
     });
   });
 });

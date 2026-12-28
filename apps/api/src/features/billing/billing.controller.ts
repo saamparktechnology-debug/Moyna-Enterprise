@@ -17,16 +17,23 @@ import {
 import { ApiCookieAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import {
+  InvoiceFreeServiceSchema,
   InvoiceListResponseSchema,
   InvoicePreviewSchema,
   InvoiceSchema,
   toOpenApiSchema,
 } from '@erp/contracts';
-import type { Invoice, InvoiceListResponse, InvoicePreview } from '@erp/contracts';
+import type {
+  Invoice,
+  InvoiceFreeService,
+  InvoiceListResponse,
+  InvoicePreview,
+} from '@erp/contracts';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth, RequirePermission } from '../auth/decorators.js';
 import { BillingService } from './billing.service.js';
 import { CreditNotesService } from './credit-notes.service.js';
+import { ServicePlansService } from './service-plans.service.js';
 
 @ApiTags('billing')
 @ApiCookieAuth()
@@ -35,6 +42,7 @@ export class BillingController {
   constructor(
     @Inject(BillingService) private readonly billing: BillingService,
     @Inject(CreditNotesService) private readonly creditNotes: CreditNotesService,
+    @Inject(ServicePlansService) private readonly servicePlans: ServicePlansService,
   ) {}
 
   @RequirePermission('invoices.view')
@@ -153,6 +161,19 @@ export class BillingController {
       .type(file.contentType)
       .setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.fileName)}"`)
       .send(file.body);
+  }
+
+  @RequirePermission('invoices.create')
+  @Post(':id/free-services/:serviceId/complete')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: toOpenApiSchema(InvoiceFreeServiceSchema) })
+  completeFreeService(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('serviceId', new ParseUUIDPipe()) serviceId: string,
+    @Body() body: unknown,
+  ): Promise<InvoiceFreeService> {
+    return this.servicePlans.completeFreeService(auth, id, serviceId, body);
   }
 
   @RequirePermission('invoices.create')

@@ -164,6 +164,15 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: 'invoices.view',
       },
       {
+        path: '/vehicles',
+        label: 'Vehicles',
+        group: 'Sales and customers',
+        icon: CarFront,
+        description: 'Vehicle insurance, RTO registration, finance and delivery tracking',
+        keywords: ['vehicle', 'toto', 'insurance', 'registration', 'rto', 'delivery', 'emi'],
+        permission: 'invoices.view',
+      },
+      {
         path: '/exchanges',
         label: 'Exchanges',
         group: 'Sales and customers',
@@ -188,6 +197,15 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: Banknote,
         description: 'Receipts, dues and customer ledgers',
         keywords: ['dues', 'outstanding', 'receipt', 'ledger', 'refund'],
+        permission: 'payments.view',
+      },
+      {
+        path: '/expenses',
+        label: 'Expenses',
+        group: 'Sales and customers',
+        icon: FileText,
+        description: 'Operating expenses, recurring bills and due alerts',
+        keywords: ['expense', 'rent', 'electricity', 'bill', 'recurring', 'alert'],
         permission: 'payments.view',
       },
       {

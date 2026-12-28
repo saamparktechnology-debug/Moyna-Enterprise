@@ -42,7 +42,7 @@ export class CustomersService {
     const search = query.search?.trim();
     if (search) {
       const like = { contains: escapeLike(search), mode: 'insensitive' as const };
-      filters.push({ OR: [{ name: like }, { phone: like }, { gstin: like }] });
+      filters.push({ OR: [{ name: like }, { phone: like }, { secondaryPhone: like }, { gstin: like }] });
     }
     const where: Prisma.CustomerWhereInput = { AND: filters };
     const orderBy = toOrderBy(CUSTOMER_SORT_FIELDS, query, { field: 'name', order: 'asc' });
@@ -99,6 +99,8 @@ export class CustomersService {
         const next = {
           name: input.name ?? current.name,
           phone: input.phone ?? current.phone,
+          secondaryPhone:
+            input.secondaryPhone === undefined ? current.secondaryPhone : input.secondaryPhone,
           email: input.email === undefined ? current.email : input.email,
           address: input.address === undefined ? current.address : input.address,
           stateCode: input.stateCode === undefined ? current.stateCode : input.stateCode,

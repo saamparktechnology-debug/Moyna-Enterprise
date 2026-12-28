@@ -538,6 +538,7 @@ export class AssemblyService {
       categoryId: input.categoryId,
       unitCode: input.unitCode,
       isSerialized: input.isSerialized ?? false,
+      isVehicle: input.isVehicle ?? false,
       hsnCode: input.hsnCode ?? null,
       taxRate: input.taxRate ?? null,
     };

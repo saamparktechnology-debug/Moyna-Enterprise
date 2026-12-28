@@ -32,6 +32,7 @@ export const CreateCustomerRequestSchema = z
   .object({
     name: CustomerNameSchema,
     phone: PhoneSchema,
+    secondaryPhone: PhoneSchema.nullable().default(null),
     email: EmailSchema.nullable().default(null),
     address: AddressSchema.nullable().default(null),
     stateCode: StateCodeSchema.nullable().default(null),
@@ -44,6 +45,7 @@ export const UpdateCustomerRequestSchema = z
   .object({
     name: CustomerNameSchema.optional(),
     phone: PhoneSchema.optional(),
+    secondaryPhone: PhoneSchema.nullable().optional(),
     email: EmailSchema.nullable().optional(),
     address: AddressSchema.nullable().optional(),
     stateCode: StateCodeSchema.nullable().optional(),
@@ -59,6 +61,7 @@ export const CustomerSchema = z.object({
   id: z.string(),
   name: z.string(),
   phone: z.string(),
+  secondaryPhone: z.string().nullable().optional(),
   email: z.string().nullable(),
   address: z.string().nullable(),
   stateCode: z.string().nullable(),

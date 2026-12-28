@@ -16,6 +16,7 @@ import { ApiCookieAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nest
 import { PunchListResponseSchema, PunchSchema } from '@erp/contracts';
 import type { Punch, PunchListResponse } from '@erp/contracts';
 import {
+  AttendanceBookResponseSchema,
   AttendanceListResponseSchema,
   AttendanceSchema,
   DepartmentListResponseSchema,
@@ -32,6 +33,7 @@ import {
 } from '@erp/contracts';
 import type {
   Attendance,
+  AttendanceBookResponse,
   AttendanceListResponse,
   DepartmentOption,
   GeneratePayrollResponse,
@@ -178,6 +180,17 @@ export class AttendanceController {
     @Query() query: Record<string, unknown>,
   ): Promise<AttendanceListResponse> {
     return this.attendance.list(auth, query);
+  }
+
+  /** Monthly daily-record attendance book (one row per staff member, one column per day). */
+  @RequirePermission('hr.view')
+  @Get('book')
+  @ApiOkResponse({ schema: toOpenApiSchema(AttendanceBookResponseSchema) })
+  book(
+    @CurrentAuth() auth: AuthContext,
+    @Query() query: Record<string, unknown>,
+  ): Promise<AttendanceBookResponse> {
+    return this.attendance.book(auth, query);
   }
 
   /** A manager sets or corrects a day's attendance. */

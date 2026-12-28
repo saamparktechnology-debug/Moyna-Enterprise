@@ -1,6 +1,7 @@
 //apps/api/test/integration/hr-punches.int.test.ts
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import {
+  AttendanceBookResponseSchema,
   AttendanceSchema,
   LeaveSchema,
   MyAttendanceSchema,
@@ -295,7 +296,7 @@ describe('punching in and out many times a day, and pay by the hours worked', ()
       }
     });
 
-    it('does not let a manager change their own punches (a Super Admin may)', async () => {
+    it('lets an admin with attendance.edit_punches add and change their own punches', async () => {
       const username = unique('pn_self_');
       const userId = await addUser(owner, { username, role: 'ADMIN', branchIds: [w.branchA] });
       const made = await adminA.post('/staff', {
@@ -315,7 +316,59 @@ describe('punching in and out many times a day, and pay by the hours worked', ()
         punchedOutAt: at('2026-02-17', '17:00'),
         reason: 'Mine',
       });
-      expect(own.status).toBe(403);
+      expect(own.status).toBe(201);
+    });
+
+    it('lets a closed punch on another day be recorded when a stale prior-day punch is still open, lists open punches, and formats clash errors in IST', async () => {
+      const p = await person();
+      const stale = await adminA.post('/attendance/punches', {
+        staffId: p.staffId,
+        punchedInAt: at('2026-02-01', '09:30'),
+        punchedOutAt: null,
+        reason: 'Forgot to punch out',
+      });
+      expect(stale.status).toBe(201);
+
+      // Adding a closed punch on a later day succeeds despite the stale open punch.
+      const closedLater = await addPunch(adminA, p, '2026-02-10', '09:00', '17:00');
+      expect(closedLater.status, JSON.stringify(closedLater.body)).toBe(201);
+
+      // Adding a second open punch is still refused, with the open punch formatted in IST (not raw UTC Z).
+      const secondOpen = await adminA.post('/attendance/punches', {
+        staffId: p.staffId,
+        punchedInAt: at('2026-02-11', '09:00'),
+        punchedOutAt: null,
+        reason: 'Open again',
+      });
+      expect(secondOpen.status).toBe(409);
+      const detailText = JSON.stringify(secondOpen.body);
+      expect(detailText).toContain('01-02-2026 09:30 IST');
+      expect(detailText).not.toContain('T04:00:00.000Z');
+
+      // Listing punches on another day surfaces the stale open punch in openPunches.
+      const listed = PunchListResponseSchema.parse(
+        (await adminA.get(`/attendance/punches?date=2026-02-10&staffId=${p.staffId}`)).body,
+      );
+      expect(listed.items).toHaveLength(1);
+      expect(listed.openPunches?.map((o) => o.workDate)).toContain('2026-02-01');
+    });
+
+    it('returns the monthly attendance book with weekday headers, daily codes and summary totals', async () => {
+      const p = await person();
+      await added(adminA, p, '2026-02-02', '09:00', '17:00'); // 8h -> P
+      await added(adminA, p, '2026-02-03', '09:00', '12:00'); // 3h -> HD
+      const bookRes = await adminA.get(`/attendance/book?month=${FEB}`);
+      expect(bookRes.status, JSON.stringify(bookRes.body)).toBe(200);
+      const book = AttendanceBookResponseSchema.parse(bookRes.body);
+      expect(book.month).toBe(FEB);
+      expect(book.daysInMonth).toBe(28);
+      expect(book.dates).toHaveLength(28);
+      const row = book.rows.find((r) => r.staffId === p.staffId);
+      expect(row).toBeDefined();
+      expect(row?.days.find((d) => d.date === '2026-02-02')?.code).toBe('P');
+      expect(row?.days.find((d) => d.date === '2026-02-03')?.code).toBe('HD');
+      expect(row?.totals.present).toBeGreaterThanOrEqual(1);
+      expect(row?.totals.halfDay).toBeGreaterThanOrEqual(1);
     });
   });
 

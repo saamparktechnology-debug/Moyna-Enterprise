@@ -13,6 +13,8 @@ import type {
   InvoiceCommissionTypeName,
   InvoiceTypeName,
   Item,
+  VehicleBillingInfoInput,
+  VehicleFinanceType,
 } from '@erp/contracts';
 import { FormDialog } from '@/components/form-dialog';
 import { FormField, Input } from '@/components/form-field';
@@ -35,7 +37,12 @@ import { useAuth } from '@/features/auth/auth-provider';
 import { ruleText } from '../brokers/brokers-shared';
 import { useBrokers } from '../brokers/use-brokers';
 import { useGstRates } from '../items/use-items';
-import { useInvoiceMutations, useInvoicePreview, useSellableUnits } from './use-billing';
+import {
+  useInvoiceMutations,
+  useInvoicePreview,
+  useSellableUnits,
+  useServicePlans,
+} from './use-billing';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -43,7 +50,7 @@ interface LineState {
   key: number;
   item: Pick<
     Item,
-    'id' | 'itemCode' | 'name' | 'isSerialized' | 'minSellingPrice' | 'maxPrice'
+    'id' | 'itemCode' | 'name' | 'isSerialized' | 'isVehicle' | 'minSellingPrice' | 'maxPrice' | 'sellingPrice'
   > | null;
   serialUnitId: string;
   serialNo: string | null;
@@ -55,6 +62,8 @@ interface LineState {
   hsnCode: string;
   /** Printed under the item name: colour, motor, battery and so on, one row per line. */
   details: string;
+  /** When true, the inventory item is gifted at Rs. 0. */
+  isFreeGift: boolean;
 }
 
 let nextKey = 1;
@@ -69,6 +78,7 @@ const blankLine = (): LineState => ({
   taxRate: '',
   hsnCode: '',
   details: '',
+  isFreeGift: false,
 });
 
 /** What the item may be sold for, shown under the price box. */
@@ -102,12 +112,14 @@ function linesOf(invoice: Invoice | null): LineState[] {
     taxRate: line.taxRate ?? '',
     hsnCode: line.hsnCode ?? '',
     details: line.details ?? '',
+    isFreeGift: line.isFreeGift ?? false,
   }));
 }
 
 interface NewCustomerDraft {
   name: string;
   phone: string;
+  secondaryPhone: string;
   email: string;
   address: string;
   stateCode: string;
@@ -117,6 +129,7 @@ interface NewCustomerDraft {
 const EMPTY_NEW_CUSTOMER: NewCustomerDraft = {
   name: '',
   phone: '',
+  secondaryPhone: '',
   email: '',
   address: '',
   stateCode: '',
@@ -124,12 +137,14 @@ const EMPTY_NEW_CUSTOMER: NewCustomerDraft = {
 };
 
 function toNewCustomerInput(draft: NewCustomerDraft): CreateCustomerRequest {
+  const secondaryPhone = draft.secondaryPhone.trim();
   const email = draft.email.trim();
   const address = draft.address.trim();
   const gstin = draft.gstin.trim().toUpperCase();
   return {
     name: draft.name.trim(),
     phone: draft.phone.trim(),
+    secondaryPhone: secondaryPhone === '' ? null : secondaryPhone,
     email: email === '' ? null : email,
     address: address === '' ? null : address,
     stateCode: draft.stateCode === '' ? null : draft.stateCode,
@@ -146,6 +161,8 @@ function toRequest(
   branchId: string,
   lines: LineState[],
   commission: InvoiceCommissionInput | null,
+  servicePlanId: string,
+  vehicleBilling: VehicleBillingInfoInput | null,
 ): CreateInvoiceRequest {
   return {
     ...(branchId ? { branchId } : {}),
@@ -154,11 +171,14 @@ function toRequest(
     dueDate: dueDate === '' ? null : dueDate,
     brokerId: brokerId === '' ? null : brokerId,
     ...(commission ? { commission } : {}),
+    servicePlanId: servicePlanId === '' ? null : servicePlanId,
+    ...(vehicleBilling ? { vehicleBilling } : {}),
     lines: lines.map((line) => ({
       itemId: line.item?.id ?? '',
       qty: Number(line.qty),
-      unitPrice: line.unitPrice.trim(),
-      discountAmount: line.discount.trim() === '' ? '0.00' : line.discount.trim(),
+      unitPrice: line.isFreeGift ? '0.00' : line.unitPrice.trim(),
+      discountAmount: line.isFreeGift || line.discount.trim() === '' ? '0.00' : line.discount.trim(),
+      ...(line.isFreeGift ? { isFreeGift: true } : {}),
       ...(line.serialUnitId ? { serialUnitId: line.serialUnitId } : {}),
       ...(line.details.trim() === '' ? {} : { details: line.details }),
       // The type of the invoice decides whether GST is charged, so the rate and HSN code are sent only for GST.
@@ -185,6 +205,7 @@ function fieldErrors(request: CreateInvoiceRequest): Record<string, string> {
 }
 
 const overStaffLimit = (line: LineState): boolean => {
+  if (line.isFreeGift) return false;
   const gross = Number(line.unitPrice) * Number(line.qty);
   return Number(line.discount) * 100 > gross * DISCOUNT_STAFF_LIMIT_PERCENT;
 };
@@ -274,6 +295,22 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
   const [type, setType] = useState<InvoiceTypeName>(invoice?.type ?? 'GST');
   const [dueDate, setDueDate] = useState(invoice?.dueDate ?? '');
   const [brokerId, setBrokerId] = useState(invoice?.brokerId ?? '');
+  const [servicePlanId, setServicePlanId] = useState(invoice?.servicePlanId ?? '');
+  const [vehicleEnabled, setVehicleEnabled] = useState(Boolean(invoice?.isVehicleSale));
+  const [vehInsReq, setVehInsReq] = useState(invoice?.vehicleBilling?.insuranceRequired ?? true);
+  const [vehInsAmt, setVehInsAmt] = useState(invoice?.vehicleBilling?.insuranceAmount ?? '0.00');
+  const [vehRegReq, setVehRegReq] = useState(invoice?.vehicleBilling?.registrationRequired ?? true);
+  const [vehRegAmt, setVehRegAmt] = useState(invoice?.vehicleBilling?.registrationAmount ?? '0.00');
+  const [vehFinType, setVehFinType] = useState<VehicleFinanceType>(
+    invoice?.vehicleBilling?.financeType ?? 'CASH',
+  );
+  const [vehFinancier, setVehFinancier] = useState(invoice?.vehicleBilling?.financierName ?? '');
+  const [vehFinAmt, setVehFinAmt] = useState(invoice?.vehicleBilling?.financeAmount ?? '0.00');
+  const [vehDownAmt, setVehDownAmt] = useState(invoice?.vehicleBilling?.downPaymentAmount ?? '0.00');
+  const [vehEmiAmt, setVehEmiAmt] = useState(invoice?.vehicleBilling?.emiAmount ?? '0.00');
+  const [vehEmiTenure, setVehEmiTenure] = useState(
+    invoice?.vehicleBilling?.emiTenureMonths ? String(invoice.vehicleBilling.emiTenureMonths) : '',
+  );
   // A new invoice starts with no commission, so an amount or a gift is always a choice. An older draft with nothing
   // agreed (`''`) keeps using the broker's standing rule until one is chosen.
   const [commissionType, setCommissionType] = useState<'' | InvoiceCommissionTypeName>(
@@ -302,6 +339,25 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
           };
   const inlineCustomer =
     canAddCustomer && customerMode === 'new' ? toNewCustomerInput(newCustomer) : null;
+  const hasVehicleLine = lines.some((line) => Boolean(line.item?.isVehicle));
+  const showVehicleBilling = vehicleEnabled || hasVehicleLine;
+  const vehicleBillingPayload: VehicleBillingInfoInput | null = showVehicleBilling
+    ? {
+        insuranceRequired: vehInsReq,
+        insuranceAmount: vehInsAmt.trim() === '' ? '0.00' : vehInsAmt.trim(),
+        registrationRequired: vehRegReq,
+        registrationAmount: vehRegAmt.trim() === '' ? '0.00' : vehRegAmt.trim(),
+        financeType: vehFinType,
+        financierName: vehFinType === 'FINANCE' && vehFinancier.trim() ? vehFinancier.trim() : null,
+        financeAmount:
+          vehFinType === 'FINANCE' && vehFinAmt.trim() !== '' ? vehFinAmt.trim() : '0.00',
+        downPaymentAmount:
+          vehFinType === 'FINANCE' && vehDownAmt.trim() !== '' ? vehDownAmt.trim() : '0.00',
+        emiAmount: vehFinType === 'FINANCE' && vehEmiAmt.trim() !== '' ? vehEmiAmt.trim() : '0.00',
+        emiTenureMonths:
+          vehFinType === 'FINANCE' && vehEmiTenure.trim() !== '' ? Number(vehEmiTenure) : null,
+      }
+    : null;
   const request = toRequest(
     customer?.id ?? '',
     inlineCustomer,
@@ -311,6 +367,8 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
     invoice ? '' : branchId,
     lines,
     agreed,
+    servicePlanId,
+    vehicleBillingPayload,
   );
   const checks = fieldErrors(request);
   const problems = { ...checks, ...problem?.fields };
@@ -322,6 +380,8 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
     can('brokers.view'),
   );
   const usableBrokers = brokers.data?.items ?? [];
+  const servicePlansQuery = useServicePlans(true, can('invoices.view'));
+  const servicePlans = servicePlansQuery.data?.items ?? [];
   const gstRates = useGstRates();
 
   const change = (key: number, patch: Partial<LineState>) =>
@@ -344,6 +404,8 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
               dueDate: request.dueDate,
               brokerId: request.brokerId,
               commission: request.commission,
+              servicePlanId: request.servicePlanId,
+              ...(request.vehicleBilling ? { vehicleBilling: request.vehicleBilling } : {}),
               rowVersion: invoice.rowVersion,
             },
           })
@@ -367,6 +429,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
       type,
       dueDate,
       brokerId,
+      servicePlanId,
       commissionType,
       commissionAmount,
       giftName,
@@ -376,6 +439,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
         line.qty,
         line.unitPrice,
         line.discount,
+        line.isFreeGift,
       ]),
     ]),
   )[0];
@@ -387,6 +451,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
       type,
       dueDate,
       brokerId,
+      servicePlanId,
       commissionType,
       commissionAmount,
       giftName,
@@ -396,6 +461,7 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
         line.qty,
         line.unitPrice,
         line.discount,
+        line.isFreeGift,
       ]),
     ]) !== initial;
 
@@ -496,6 +562,23 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                   value={newCustomer.phone}
                   onChange={(event) =>
                     setNewCustomer((prev) => ({ ...prev, phone: event.target.value }))
+                  }
+                />
+              )}
+            </FormField>
+            <FormField
+              label="Secondary phone"
+              error={shown('newCustomer.secondaryPhone')}
+              hint="Optional 10-digit mobile number"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={newCustomer.secondaryPhone}
+                  onChange={(event) =>
+                    setNewCustomer((prev) => ({ ...prev, secondaryPhone: event.target.value }))
                   }
                 />
               )}
@@ -731,7 +814,163 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
             />
           )}
         </FormField>
+        {servicePlans.length > 0 || servicePlanId !== '' ? (
+          <FormField
+            label="Free servicing plan"
+            error={shown('servicePlanId')}
+            hint="Optional. Schedule is created when the invoice is issued"
+          >
+            {(props) => (
+              <Select
+                {...props}
+                value={servicePlanId}
+                onChange={(event) => setServicePlanId(event.target.value)}
+              >
+                <option value="">No free servicing</option>
+                {servicePlanId !== '' && !servicePlans.some((p) => p.id === servicePlanId) ? (
+                  <option value={servicePlanId}>
+                    {invoice?.servicePlanName ?? 'Selected servicing plan'}
+                  </option>
+                ) : null}
+                {servicePlans.map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name} · {plan.serviceCount} free{' '}
+                    {plan.serviceCount === 1 ? 'service' : 'services'} ({plan.validityMonths}m)
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
+        ) : null}
       </FormSection>
+
+      <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+        <label className="flex items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            checked={showVehicleBilling}
+            disabled={hasVehicleLine}
+            onChange={(event) => setVehicleEnabled(event.target.checked)}
+          />
+          Vehicle billing details (Insurance, RTO Registration &amp; External Finance / EMI)
+        </label>
+        {showVehicleBilling ? (
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <label className="flex items-center gap-2 text-xs font-medium">
+              <input
+                type="checkbox"
+                checked={vehInsReq}
+                onChange={(event) => setVehInsReq(event.target.checked)}
+              />
+              Insurance required
+            </label>
+            <FormField label="Insurance amount">
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="decimal"
+                  disabled={!vehInsReq}
+                  value={vehInsAmt}
+                  onChange={(event) => setVehInsAmt(event.target.value)}
+                />
+              )}
+            </FormField>
+            <div className="hidden sm:block" />
+
+            <label className="flex items-center gap-2 text-xs font-medium">
+              <input
+                type="checkbox"
+                checked={vehRegReq}
+                onChange={(event) => setVehRegReq(event.target.checked)}
+              />
+              RTO registration required
+            </label>
+            <FormField label="Registration amount">
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="decimal"
+                  disabled={!vehRegReq}
+                  value={vehRegAmt}
+                  onChange={(event) => setVehRegAmt(event.target.value)}
+                />
+              )}
+            </FormField>
+            <FormField label="Purchase mode">
+              {(props) => (
+                <Select
+                  {...props}
+                  value={vehFinType}
+                  onChange={(event) => setVehFinType(event.target.value as VehicleFinanceType)}
+                >
+                  <option value="CASH">Cash / Self-funded</option>
+                  <option value="FINANCE">External Finance / EMI</option>
+                </Select>
+              )}
+            </FormField>
+
+            {vehFinType === 'FINANCE' ? (
+              <>
+                <FormField label="Financier name">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      placeholder="e.g. Bajaj Finance"
+                      value={vehFinancier}
+                      onChange={(event) => setVehFinancier(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Finance amount">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      inputMode="decimal"
+                      value={vehFinAmt}
+                      onChange={(event) => setVehFinAmt(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Down payment">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      inputMode="decimal"
+                      value={vehDownAmt}
+                      onChange={(event) => setVehDownAmt(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Monthly EMI">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      inputMode="decimal"
+                      value={vehEmiAmt}
+                      onChange={(event) => setVehEmiAmt(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Tenure (months)">
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={vehEmiTenure}
+                      onChange={(event) => setVehEmiTenure(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <p className="self-end text-xs text-muted-foreground">
+                  External finance EMI is tracked separately and does not add to dealership dues.
+                </p>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       <div className="space-y-4">
         {lines.map((line, index) => {
@@ -756,8 +995,11 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                       taxRate: item?.taxRate ?? '',
                       hsnCode: item?.hsnCode ?? '',
                       // An item that was assembled has a selling price; the price starts from it unless one was typed.
-                      unitPrice:
-                        line.unitPrice !== '' ? line.unitPrice : (item?.sellingPrice ?? ''),
+                      unitPrice: line.isFreeGift
+                        ? '0.00'
+                        : line.unitPrice !== ''
+                          ? line.unitPrice
+                          : (item?.sellingPrice ?? ''),
                     })
                   }
                 />
@@ -787,13 +1029,14 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
               <FormField
                 label={`Price for line ${index + 1}`}
                 error={at('unitPrice')}
-                hint={priceLimits(line.item)}
+                hint={line.isFreeGift ? 'Free gift (Rs. 0)' : priceLimits(line.item)}
               >
                 {(props) => (
                   <Input
                     {...props}
                     inputMode="decimal"
-                    value={line.unitPrice}
+                    disabled={line.isFreeGift}
+                    value={line.isFreeGift ? '0.00' : line.unitPrice}
                     onChange={(event) => change(line.key, { unitPrice: event.target.value })}
                   />
                 )}
@@ -811,11 +1054,30 @@ export function InvoiceFormDialog({ invoice, onClose, onSaved }: InvoiceFormDial
                   <Input
                     {...props}
                     inputMode="decimal"
-                    value={line.discount}
+                    disabled={line.isFreeGift}
+                    value={line.isFreeGift ? '0.00' : line.discount}
                     onChange={(event) => change(line.key, { discount: event.target.value })}
                   />
                 )}
               </FormField>
+              <div className="flex items-center sm:col-span-6">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-input"
+                    checked={line.isFreeGift}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      change(line.key, {
+                        isFreeGift: checked,
+                        unitPrice: checked ? '0.00' : (line.item?.sellingPrice ?? ''),
+                        discount: checked ? '' : line.discount,
+                      });
+                    }}
+                  />
+                  <span>Free gift (give from stock at Rs. 0)</span>
+                </label>
+              </div>
               {type === 'GST' ? (
                 <div className="grid gap-3 sm:col-span-6 sm:grid-cols-2">
                   <FormField

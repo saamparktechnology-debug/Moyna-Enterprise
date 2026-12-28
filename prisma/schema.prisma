@@ -249,6 +249,10 @@ model User {
   kycDocumentsReviewed KycDocument[] @relation("KycDocument_reviewer")
   invoicesCancelled Invoice[] @relation("Invoice_canceller")
   creditNotesDecided CreditNote[] @relation("CreditNote_decider")
+  freeServicesCompleted InvoiceFreeService[] @relation("InvoiceFreeService_completedBy")
+  vehiclesDelivered VehicleSale[] @relation("VehicleSale_deliveredBy")
+  vehicleDeliveryOverrides VehicleSale[] @relation("VehicleSale_overrideBy")
+  expensesPaid Expense[] @relation("Expense_paidBy")
   @@map("users")
 }
 
@@ -329,6 +333,10 @@ model Branch {
   approvals Approval[] @relation("Approval_branch")
   attachments Attachment[] @relation("Attachment_branch")
   documentSequences DocumentSequence[] @relation("DocumentSequence_branch")
+  invoiceFreeServices InvoiceFreeService[] @relation("InvoiceFreeService_branch")
+  vehicleSales VehicleSale[] @relation("VehicleSale_branch")
+  recurringExpenses RecurringExpense[] @relation("RecurringExpense_branch")
+  expenses Expense[] @relation("Expense_branch")
   @@index([stateCode])
   @@map("branches")
 }
@@ -456,6 +464,7 @@ model Item {
   unitCode String @map("unit_code")
   reorderLevel Int @default(0) @map("reorder_level")
   isSerialized Boolean @default(false) @map("is_serialized")
+  isVehicle Boolean @default(false) @map("is_vehicle")
   isActive Boolean @default(true) @map("is_active")
   actualPurchasePrice Decimal? @map("actual_purchase_price") @db.Decimal(14, 2)
   sellingPrice Decimal? @map("selling_price") @db.Decimal(14, 2)
@@ -487,6 +496,7 @@ model Item {
   invoiceLines InvoiceLine[] @relation("InvoiceLine_item")
   quotationLines QuotationLine[] @relation("QuotationLine_item")
   creditNoteLines CreditNoteLine[] @relation("CreditNoteLine_item")
+  vehicleSales VehicleSale[] @relation("VehicleSale_item")
   @@index([categoryId])
   @@index([hsnCode])
   @@index([taxRate])
@@ -537,6 +547,7 @@ model SerialUnit {
   outsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_serialUnit")
   creditNoteLines CreditNoteLine[] @relation("CreditNoteLine_serialUnit")
   quotationLines QuotationLine[] @relation("QuotationLine_serialUnit")
+  vehicleSales VehicleSale[] @relation("VehicleSale_serialUnit")
   @@index([itemId, branchId, state])
   @@index([branchId])
   @@map("serial_units")
@@ -878,6 +889,7 @@ model Customer {
   id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
   name String @map("name")
   phone String @map("phone")
+  secondaryPhone String? @map("secondary_phone")
   gstin String? @map("gstin")
   kycStatus KycStatus @default(NOT_SUBMITTED) @map("kyc_status")
   address String? @map("address")
@@ -895,7 +907,9 @@ model Customer {
   refunds CustomerRefund[] @relation("CustomerRefund_customer")
   invoices Invoice[] @relation("Invoice_customer")
   payments Payment[] @relation("Payment_customer")
+  vehicleSales VehicleSale[] @relation("VehicleSale_customer")
   @@index([phone])
+  @@index([secondaryPhone])
   @@index([stateCode])
   @@map("customers")
   messageDeliveries MessageDelivery[] @relation("MessageDelivery_customer")
@@ -1250,6 +1264,9 @@ model Invoice {
   giftPhotoFileName String? @map("gift_photo_file_name")
   giftPhotoMime String? @map("gift_photo_mime")
   giftPhotoSize Int? @map("gift_photo_size")
+  servicePlanId String? @map("service_plan_id") @db.Uuid
+  freeServiceCount Int? @map("free_service_count")
+  freeServiceNotes String? @map("free_service_notes")
   createdBy String? @map("created_by") @db.Uuid
   updatedBy String? @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -1272,6 +1289,20 @@ model Invoice {
   paymentAllocations PaymentAllocation[] @relation("PaymentAllocation_invoice")
   duePromises DuePromise[] @relation("DuePromise_invoice")
   guarantor InvoiceGuarantor? @relation("InvoiceGuarantor_invoice")
+  servicePlan ServicePlan? @relation("Invoice_servicePlan", fields: [servicePlanId], references: [id])
+  isVehicleSale Boolean @default(false) @map("is_vehicle_sale")
+  vehicleInsuranceRequired Boolean @default(false) @map("vehicle_insurance_required")
+  vehicleInsuranceAmount Decimal @default(0) @db.Decimal(14, 2) @map("vehicle_insurance_amount")
+  vehicleRegistrationRequired Boolean @default(false) @map("vehicle_registration_required")
+  vehicleRegistrationAmount Decimal @default(0) @db.Decimal(14, 2) @map("vehicle_registration_amount")
+  vehicleFinanceType String? @db.VarChar(20) @map("vehicle_finance_type")
+  vehicleFinancierName String? @db.VarChar(120) @map("vehicle_financier_name")
+  vehicleFinanceAmount Decimal @default(0) @db.Decimal(14, 2) @map("vehicle_finance_amount")
+  vehicleDownPayment Decimal @default(0) @db.Decimal(14, 2) @map("vehicle_down_payment")
+  vehicleEmiAmount Decimal @default(0) @db.Decimal(14, 2) @map("vehicle_emi_amount")
+  vehicleEmiTenureMonths Int? @map("vehicle_emi_tenure_months")
+  freeServices InvoiceFreeService[] @relation("InvoiceFreeService_invoice")
+  vehicleSale VehicleSale? @relation("VehicleSale_invoice")
   @@unique([branchId, type, invoiceNo])
   @@index([branchId, createdAt])
   @@index([branchId, status])
@@ -1280,6 +1311,7 @@ model Invoice {
   @@index([placeOfSupply])
   @@index([replacesInvoiceId])
   @@index([brokerId])
+  @@index([servicePlanId])
   @@index([branchId, issuedOn])
   @@map("invoices")
 }
@@ -1294,6 +1326,7 @@ model InvoiceLine {
   qty Int @map("qty")
   hsnCode String? @map("hsn_code")
   details String? @map("details")
+  isFreeGift Boolean @default(false) @map("is_free_gift")
   taxRate Decimal? @map("tax_rate") @db.Decimal(5, 2)
   amount Decimal @map("amount") @db.Decimal(14, 2)
   unitPrice Decimal @map("unit_price") @db.Decimal(14, 2)
@@ -2298,6 +2331,8 @@ model PaymentMode {
   supplierPayments SupplierPayment[] @relation("SupplierPayment_paymentMode")
   payments Payment[] @relation("Payment_paymentMode")
   refunds CustomerRefund[] @relation("CustomerRefund_mode")
+  recurringExpenses RecurringExpense[] @relation("RecurringExpense_paymentMode")
+  expenses Expense[] @relation("Expense_paymentMode")
   @@map("payment_modes")
 }
 
@@ -2445,4 +2480,207 @@ model AppSetting {
   rowVersion Int @default(1) @map("row_version")
   updatedByUser User? @relation("AppSetting_updatedByUser", fields: [updatedBy], references: [id])
   @@map("app_settings")
+}
+
+model ServicePlan {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  name String @map("name")
+  serviceCount Int @map("service_count")
+  validityMonths Int @map("validity_months")
+  intervalDays Int? @map("interval_days")
+  description String? @map("description")
+  isActive Boolean @default(true) @map("is_active")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  invoices Invoice[] @relation("Invoice_servicePlan")
+  freeServices InvoiceFreeService[] @relation("InvoiceFreeService_servicePlan")
+  @@index([isActive])
+  @@map("service_plans")
+}
+
+model InvoiceFreeService {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  invoiceId String @map("invoice_id") @db.Uuid
+  servicePlanId String? @map("service_plan_id") @db.Uuid
+  serviceNo Int @map("service_no")
+  planName String @map("plan_name")
+  dueDate DateTime? @map("due_date") @db.Date
+  status String @default("PENDING") @map("status")
+  completedOn DateTime? @map("completed_on") @db.Date
+  completedBy String? @map("completed_by") @db.Uuid
+  notes String? @map("notes")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  rowVersion Int @default(1) @map("row_version")
+  branch Branch @relation("InvoiceFreeService_branch", fields: [branchId], references: [id])
+  invoice Invoice @relation("InvoiceFreeService_invoice", fields: [invoiceId], references: [id], onDelete: Cascade)
+  servicePlan ServicePlan? @relation("InvoiceFreeService_servicePlan", fields: [servicePlanId], references: [id])
+  completer User? @relation("InvoiceFreeService_completedBy", fields: [completedBy], references: [id])
+  @@unique([invoiceId, serviceNo])
+  @@index([branchId, status])
+  @@index([invoiceId])
+  @@index([dueDate])
+  @@map("invoice_free_services")
+}
+
+model VehicleSale {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  invoiceId String @unique @map("invoice_id") @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  itemId String? @map("item_id") @db.Uuid
+  serialUnitId String? @map("serial_unit_id") @db.Uuid
+  chassisNo String? @db.VarChar(80) @map("chassis_no")
+  motorNo String? @db.VarChar(80) @map("motor_no")
+  modelName String? @db.VarChar(160) @map("model_name")
+
+  insuranceRequired Boolean @default(true) @map("insurance_required")
+  insuranceStatus String @default("PENDING") @db.VarChar(20) @map("insurance_status")
+  insuranceProvider String? @db.VarChar(120) @map("insurance_provider")
+  insurancePolicyNo String? @db.VarChar(80) @map("insurance_policy_no")
+  insuranceAmount Decimal @default(0) @db.Decimal(14, 2) @map("insurance_amount")
+  insuranceDoneOn DateTime? @db.Date @map("insurance_done_on")
+
+  registrationRequired Boolean @default(true) @map("registration_required")
+  registrationStatus String @default("PENDING") @db.VarChar(20) @map("registration_status")
+  registrationNo String? @db.VarChar(40) @map("registration_no")
+  registrationAmount Decimal @default(0) @db.Decimal(14, 2) @map("registration_amount")
+  registrationAppliedOn DateTime? @db.Date @map("registration_applied_on")
+  registrationDoneOn DateTime? @db.Date @map("registration_done_on")
+  rtoOffice String? @db.VarChar(120) @map("rto_office")
+
+  financeType String @default("CASH") @db.VarChar(20) @map("finance_type")
+  financierName String? @db.VarChar(120) @map("financier_name")
+  loanAccountNo String? @db.VarChar(80) @map("loan_account_no")
+  financeAmount Decimal @default(0) @db.Decimal(14, 2) @map("finance_amount")
+  downPaymentAmount Decimal @default(0) @db.Decimal(14, 2) @map("down_payment_amount")
+  emiAmount Decimal @default(0) @db.Decimal(14, 2) @map("emi_amount")
+  emiTenureMonths Int? @map("emi_tenure_months")
+  financeDisbursed Boolean @default(false) @map("finance_disbursed")
+  financeDisbursedOn DateTime? @db.Date @map("finance_disbursed_on")
+
+  deliveryStatus String @default("PENDING") @db.VarChar(20) @map("delivery_status")
+  deliveredOn DateTime? @db.Date @map("delivered_on")
+  deliveredBy String? @map("delivered_by") @db.Uuid
+  deliveryDuesOverride Boolean @default(false) @map("delivery_dues_override")
+  deliveryOverrideReason String? @map("delivery_override_reason")
+  deliveryOverrideBy String? @map("delivery_override_by") @db.Uuid
+
+  notes String?
+  rowVersion Int @default(1) @map("row_version")
+  createdAt DateTime @default(now()) @db.Timestamptz @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz @map("updated_at")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+
+  branch Branch @relation("VehicleSale_branch", fields: [branchId], references: [id])
+  invoice Invoice @relation("VehicleSale_invoice", fields: [invoiceId], references: [id], onDelete: Cascade)
+  customer Customer @relation("VehicleSale_customer", fields: [customerId], references: [id])
+  item Item? @relation("VehicleSale_item", fields: [itemId], references: [id])
+  serialUnit SerialUnit? @relation("VehicleSale_serialUnit", fields: [serialUnitId], references: [id])
+  deliverer User? @relation("VehicleSale_deliveredBy", fields: [deliveredBy], references: [id])
+  overrideUser User? @relation("VehicleSale_overrideBy", fields: [deliveryOverrideBy], references: [id])
+
+  @@index([branchId, deliveryStatus])
+  @@index([customerId])
+  @@index([registrationNo])
+  @@map("vehicle_sales")
+}
+
+model ExpenseCategory {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name String @unique @db.VarChar(100)
+  description String? @db.VarChar(240)
+  isActive Boolean @default(true) @map("is_active")
+  rowVersion Int @default(1) @map("row_version")
+  createdAt DateTime @default(now()) @db.Timestamptz @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz @map("updated_at")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+  recurringExpenses RecurringExpense[] @relation("RecurringExpense_category")
+  expenses Expense[] @relation("Expense_category")
+  @@map("expense_categories")
+}
+
+model RecurringExpense {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  categoryId String @map("category_id") @db.Uuid
+  title String @db.VarChar(160)
+  vendorName String? @map("vendor_name") @db.VarChar(120)
+  amount Decimal @default(0) @db.Decimal(14, 2)
+  isVariableAmount Boolean @default(false) @map("is_variable_amount")
+  paymentModeCode String? @map("payment_mode_code") @db.VarChar(40)
+
+  frequency String @default("MONTHLY") @db.VarChar(20)
+  intervalDays Int? @map("interval_days")
+  dayOfMonth Int? @map("day_of_month")
+  startDate DateTime @map("start_date") @db.Date
+  endDate DateTime? @map("end_date") @db.Date
+  nextDueDate DateTime @map("next_due_date") @db.Date
+  lastPaidOn DateTime? @map("last_paid_on") @db.Date
+
+  remindDaysBefore Int @default(5) @map("remind_days_before")
+  repeatOverdueDaily Boolean @default(true) @map("repeat_overdue_daily")
+  autoCreateDue Boolean @default(true) @map("auto_create_due")
+  isActive Boolean @default(true) @map("is_active")
+  pausedUntil DateTime? @map("paused_until") @db.Date
+  notes String?
+
+  rowVersion Int @default(1) @map("row_version")
+  createdAt DateTime @default(now()) @db.Timestamptz @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz @map("updated_at")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+
+  branch Branch @relation("RecurringExpense_branch", fields: [branchId], references: [id])
+  category ExpenseCategory @relation("RecurringExpense_category", fields: [categoryId], references: [id])
+  paymentMode PaymentMode? @relation("RecurringExpense_paymentMode", fields: [paymentModeCode], references: [code])
+  occurrences Expense[] @relation("Expense_recurring")
+
+  @@index([branchId, isActive, nextDueDate])
+  @@index([categoryId])
+  @@map("recurring_expenses")
+}
+
+model Expense {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  categoryId String @map("category_id") @db.Uuid
+  recurringExpenseId String? @map("recurring_expense_id") @db.Uuid
+  title String @db.VarChar(160)
+  vendorName String? @map("vendor_name") @db.VarChar(120)
+  dueDate DateTime @map("due_date") @db.Date
+  amount Decimal @default(0) @db.Decimal(14, 2)
+  status String @default("DUE") @db.VarChar(20)
+  paidOn DateTime? @map("paid_on") @db.Date
+  paidAmount Decimal? @map("paid_amount") @db.Decimal(14, 2)
+  paymentModeCode String? @map("payment_mode_code") @db.VarChar(40)
+  reference String? @db.VarChar(120)
+  paidBy String? @map("paid_by") @db.Uuid
+  skipReason String? @map("skip_reason") @db.VarChar(300)
+  isRecurringGenerated Boolean @default(false) @map("is_recurring_generated")
+  notes String?
+
+  rowVersion Int @default(1) @map("row_version")
+  createdAt DateTime @default(now()) @db.Timestamptz @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz @map("updated_at")
+  createdBy String? @map("created_by") @db.Uuid
+  updatedBy String? @map("updated_by") @db.Uuid
+
+  branch Branch @relation("Expense_branch", fields: [branchId], references: [id])
+  category ExpenseCategory @relation("Expense_category", fields: [categoryId], references: [id])
+  recurringExpense RecurringExpense? @relation("Expense_recurring", fields: [recurringExpenseId], references: [id], onDelete: SetNull)
+  paymentMode PaymentMode? @relation("Expense_paymentMode", fields: [paymentModeCode], references: [code])
+  payer User? @relation("Expense_paidBy", fields: [paidBy], references: [id])
+
+  @@index([branchId, status, dueDate])
+  @@index([categoryId])
+  @@map("expenses")
 }

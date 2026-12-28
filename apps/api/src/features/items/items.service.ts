@@ -136,6 +136,7 @@ export class ItemsService {
             taxRate,
             reorderLevel: input.reorderLevel,
             isSerialized: input.isSerialized,
+            isVehicle: input.isVehicle,
             actualPurchasePrice: input.actualPurchasePrice ?? null,
             displayPurchasePrice: input.displayPurchasePrice ?? null,
             minSellingPrice: input.minSellingPrice ?? null,
@@ -195,6 +196,7 @@ export class ItemsService {
               : new Prisma.Decimal(input.taxRate).toFixed(2),
         reorderLevel: input.reorderLevel ?? current.reorderLevel,
         isSerialized: input.isSerialized ?? current.isSerialized,
+        isVehicle: input.isVehicle ?? current.isVehicle,
         actualPurchasePrice: nextPrice(input.actualPurchasePrice, current.actualPurchasePrice),
         displayPurchasePrice: nextPrice(input.displayPurchasePrice, current.displayPurchasePrice),
         minSellingPrice: nextPrice(input.minSellingPrice, current.minSellingPrice),
@@ -222,6 +224,7 @@ export class ItemsService {
         next.taxRate !== (current.taxRate?.toFixed(2) ?? null) ||
         next.reorderLevel !== current.reorderLevel ||
         next.isSerialized !== current.isSerialized ||
+        next.isVehicle !== current.isVehicle ||
         next.actualPurchasePrice !== (current.actualPurchasePrice?.toFixed(2) ?? null) ||
         next.displayPurchasePrice !== (current.displayPurchasePrice?.toFixed(2) ?? null) ||
         next.minSellingPrice !== (current.minSellingPrice?.toFixed(2) ?? null) ||

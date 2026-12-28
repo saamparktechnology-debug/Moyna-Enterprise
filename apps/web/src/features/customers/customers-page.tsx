@@ -51,7 +51,15 @@ export function CustomersPage() {
       header: 'Name',
       meta: { sortKey: 'name', alwaysVisible: true, className: 'font-medium', wrap: true },
     },
-    { accessorKey: 'phone', header: 'Phone', meta: { sortKey: 'phone' } },
+    {
+      accessorKey: 'phone',
+      header: 'Phone',
+      meta: { sortKey: 'phone' },
+      cell: ({ row }) =>
+        row.original.secondaryPhone
+          ? `${row.original.phone} / ${row.original.secondaryPhone}`
+          : row.original.phone,
+    },
     { id: 'state', header: 'State', cell: ({ row }) => row.original.stateName ?? '—' },
     {
       id: 'gstin',

@@ -41,6 +41,7 @@ const FormSchema = z
     taxRate: z.string(),
     reorderLevel: ReorderLevelSchema,
     isSerialized: z.boolean(),
+    isVehicle: z.boolean(),
     barcode: z.string().trim(),
     generateBarcode: z.boolean(),
     actualPurchasePrice: z.string().trim(),
@@ -108,6 +109,7 @@ const FIELDS = [
   'taxRate',
   'reorderLevel',
   'isSerialized',
+  'isVehicle',
   'barcode',
   'actualPurchasePrice',
   'displayPurchasePrice',
@@ -214,6 +216,7 @@ function ItemForm({ item, categories, units, rates, canManage, onClose, onSaved 
       taxRate: item?.taxRate ?? '',
       reorderLevel: item?.reorderLevel ?? 0,
       isSerialized: item?.isSerialized ?? false,
+      isVehicle: item?.isVehicle ?? false,
       barcode: '',
       generateBarcode: false,
       actualPurchasePrice: item?.actualPurchasePrice ?? '',
@@ -280,6 +283,7 @@ function ItemForm({ item, categories, units, rates, canManage, onClose, onSaved 
             taxRate: taxRateValue,
             reorderLevel: parsed.reorderLevel,
             isSerialized: parsed.isSerialized,
+            isVehicle: parsed.isVehicle,
             ...prices,
             rowVersion: current.rowVersion,
           },
@@ -295,6 +299,7 @@ function ItemForm({ item, categories, units, rates, canManage, onClose, onSaved 
           taxRate: taxRateValue,
           reorderLevel: parsed.reorderLevel,
           isSerialized: parsed.isSerialized,
+            isVehicle: parsed.isVehicle,
           generateBarcode: parsed.generateBarcode,
           ...prices,
           ...(parsed.barcode === '' ? {} : { barcode: parsed.barcode }),
@@ -493,6 +498,13 @@ function ItemForm({ item, categories, units, rates, canManage, onClose, onSaved 
           {errors.isSerialized ? (
             <p className="text-sm text-destructive">{errors.isSerialized.message}</p>
           ) : null}
+        </div>
+
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" {...register('isVehicle')} />
+            This item is a vehicle (tracks insurance, RTO registration, finance &amp; delivery)
+          </label>
         </div>
 
         {editing && current ? (

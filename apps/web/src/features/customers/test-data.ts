@@ -18,6 +18,7 @@ export function makeCustomer(over: Partial<Customer> = {}): Customer {
     id: 'c-1',
     name: 'Rahul Menon',
     phone: '9876543210',
+    secondaryPhone: null,
     email: 'ravi@example.com',
     address: '12 Main Road',
     stateCode: '27',

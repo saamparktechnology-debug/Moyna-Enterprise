@@ -59,6 +59,7 @@ export const CreateItemRequestSchema = z
     taxRate: GstRateValueSchema.nullable().default(null),
     reorderLevel: ReorderLevelSchema.default(0),
     isSerialized: z.boolean().default(false),
+    isVehicle: z.boolean().default(false),
     barcode: BarcodeSchema.optional(),
     generateBarcode: z.boolean().default(false),
     /** The real purchase price. Only a Super Admin may send it. */
@@ -93,6 +94,7 @@ export const UpdateItemRequestSchema = z
     taxRate: GstRateValueSchema.nullable().optional(),
     reorderLevel: ReorderLevelSchema.optional(),
     isSerialized: z.boolean().optional(),
+    isVehicle: z.boolean().optional(),
     /** Only a Super Admin may send either price. `null` clears it. */
     actualPurchasePrice: PurchasePriceSchema.nullable().optional(),
     displayPurchasePrice: PurchasePriceSchema.nullable().optional(),
@@ -136,6 +138,7 @@ export const ItemSchema = z.object({
   taxRate: z.string().nullable(),
   reorderLevel: z.number().int(),
   isSerialized: z.boolean(),
+  isVehicle: z.boolean().optional(),
   isActive: z.boolean(),
   /** The real purchase price. Filled in only for a Super Admin; everyone else gets `null`. */
   actualPurchasePrice: z.string().nullable().optional(),

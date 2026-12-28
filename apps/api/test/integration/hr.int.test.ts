@@ -773,10 +773,10 @@ describe('staff and HR', () => {
       );
     });
 
-    it('does not let a manager correct their own attendance, except a Super Admin, and lets another manager', async () => {
+    it('lets an admin and a Super Admin correct their own attendance, and lets another manager', async () => {
       const boss = await person({ role: 'ADMIN' });
-      const refused = await correct(boss.client, boss, '2026-03-12', '2026-03-12T09:00:00+05:30');
-      expect(refused.status).toBe(403);
+      const own = await correct(boss.client, boss, '2026-03-12', '2026-03-12T09:00:00+05:30');
+      expect(own.status).toBe(200);
       expect((await correct(adminA, boss, '2026-03-12', '2026-03-12T09:00:00+05:30')).status).toBe(
         200,
       );

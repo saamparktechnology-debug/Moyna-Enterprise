@@ -53,6 +53,8 @@ export const NewFinishedItemSchema = z.object({
   unitCode: z.string().trim().min(1, 'Choose the unit').max(10, 'Use at most 10 characters'),
   /** A numbered product, such as a vehicle, is made one at a time with its serial number. */
   isSerialized: z.boolean().default(false),
+  /** When true, invoices containing this assembled product automatically track vehicle insurance, RTO, finance & delivery. */
+  isVehicle: z.boolean().default(false),
   hsnCode: HsnCodeValueSchema.nullable().default(null),
   taxRate: GstRateValueSchema.nullable().default(null),
 });

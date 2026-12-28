@@ -1,14 +1,27 @@
 //apps/web/src/features/billing/billing-api.ts
 import { z } from 'zod';
-import { InvoiceListResponseSchema, InvoicePreviewSchema, InvoiceSchema } from '@erp/contracts';
+import {
+  InvoiceFreeServiceSchema,
+  InvoiceListResponseSchema,
+  InvoicePreviewSchema,
+  InvoiceSchema,
+  ServicePlanListResponseSchema,
+  ServicePlanSchema,
+} from '@erp/contracts';
 import type {
   CancelInvoiceRequest,
+  CompleteFreeServiceRequest,
   CreateInvoiceRequest,
+  CreateServicePlanRequest,
   Invoice,
+  InvoiceFreeService,
   InvoiceListResponse,
   InvoicePreview,
   IssueInvoiceRequest,
+  ServicePlan,
+  ServicePlanListResponse,
   UpdateInvoiceRequest,
+  UpdateServicePlanRequest,
 } from '@erp/contracts';
 import { api } from '@/lib/api';
 
@@ -93,4 +106,34 @@ export function reissueInvoice(id: string, values: CancelInvoiceRequest): Promis
 
 export function downloadInvoicePdf(id: string): Promise<Blob> {
   return api.download(`/invoices/${id}/pdf`);
+}
+
+export function listServicePlans(activeOnly = false): Promise<ServicePlanListResponse> {
+  return api.get(
+    activeOnly ? '/service-plans?activeOnly=true' : '/service-plans',
+    ServicePlanListResponseSchema,
+  );
+}
+
+export function createServicePlan(values: CreateServicePlanRequest): Promise<ServicePlan> {
+  return api.post('/service-plans', values, ServicePlanSchema);
+}
+
+export function updateServicePlan(
+  id: string,
+  values: UpdateServicePlanRequest,
+): Promise<ServicePlan> {
+  return api.patch(`/service-plans/${id}`, values, ServicePlanSchema);
+}
+
+export function completeFreeService(
+  invoiceId: string,
+  serviceId: string,
+  values: CompleteFreeServiceRequest,
+): Promise<InvoiceFreeService> {
+  return api.post(
+    `/invoices/${invoiceId}/free-services/${serviceId}/complete`,
+    values,
+    InvoiceFreeServiceSchema,
+  );
 }

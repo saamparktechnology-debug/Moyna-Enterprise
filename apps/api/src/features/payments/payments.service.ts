@@ -127,7 +127,7 @@ export class PaymentsService {
         where: { id },
         include: {
           branch: { select: { name: true } },
-          customer: { select: { name: true, phone: true, address: true } },
+          customer: { select: { name: true, phone: true, secondaryPhone: true, address: true } },
           paymentMode: { select: { name: true } },
           reversal: true,
           quotation: { select: { quotationNo: true, total: true } },
@@ -155,9 +155,11 @@ export class PaymentsService {
         paidOn: row.paidOn.toISOString().slice(0, 10),
         customerName: row.customer.name,
         customerPhone: row.customer.phone,
+        customerSecondaryPhone: row.customer.secondaryPhone,
         customerAddress: row.customer.address,
         modeName: row.paymentMode.name,
         reference: row.reference,
+        note: row.note,
         amount: row.amount.toFixed(2),
         advance,
         reversed: row.reversal

@@ -10,6 +10,7 @@ export const ITEM_ID = '8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e';
 export const SERIAL_ITEM_ID = 'be5f6a7b-8c9d-4eaf-8ab1-2c3d4e5f6071';
 export const UNIT_ID = 'cf6a7b8c-9d0e-4fb1-9bc2-3d4e5f607182';
 export const UNIT_TWO_ID = 'd07b8c9d-0e1f-4ac2-8cd3-4e5f60718293';
+export const SERVICE_PLAN_ID = 'e18c9d0e-1f2a-4bd3-9de4-5f60718293a4';
 
 export const CASHIER = [
   'invoices.view',
@@ -25,6 +26,7 @@ export const CUSTOMER: Customer = {
   id: CUSTOMER_ID,
   name: 'Ravi Kumar',
   phone: '9000000001',
+  secondaryPhone: null,
   email: null,
   address: null,
   stateCode: '27',
@@ -197,6 +199,36 @@ export function billingHandlers(
           [UNIT_TWO_ID, 'SN-0002'],
         ]),
       ),
+    'GET /api/service-plans?*': () =>
+      jsonResponse({
+        items: [
+          {
+            id: SERVICE_PLAN_ID,
+            name: 'Standard 3 Free Services',
+            serviceCount: 3,
+            validityMonths: 12,
+            intervalDays: 90,
+            description: 'Oil & brake check included',
+            isActive: true,
+            rowVersion: 1,
+          },
+        ],
+      }),
+    'GET /api/service-plans': () =>
+      jsonResponse({
+        items: [
+          {
+            id: SERVICE_PLAN_ID,
+            name: 'Standard 3 Free Services',
+            serviceCount: 3,
+            validityMonths: 12,
+            intervalDays: 90,
+            description: 'Oil & brake check included',
+            isActive: true,
+            rowVersion: 1,
+          },
+        ],
+      }),
     'POST /api/invoices/preview': () => jsonResponse(previewOf()),
   };
 }

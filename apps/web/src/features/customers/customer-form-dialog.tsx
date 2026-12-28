@@ -22,12 +22,19 @@ const FormSchema = z
       .min(2, 'Enter at least 2 characters')
       .max(120, 'Use at most 120 characters'),
     phone: PhoneSchema,
+    secondaryPhone: z.string().trim(),
     email: z.string().trim(),
     address: z.string().trim().max(300, 'Use at most 300 characters'),
     stateCode: z.string(),
     gstin: z.string().trim().toUpperCase(),
   })
   .superRefine((values, context) => {
+    if (values.secondaryPhone !== '' && !PhoneSchema.safeParse(values.secondaryPhone).success)
+      context.addIssue({
+        code: 'custom',
+        path: ['secondaryPhone'],
+        message: 'Enter a 10-digit mobile number',
+      });
     if (values.email !== '' && !z.email().safeParse(values.email).success)
       context.addIssue({ code: 'custom', path: ['email'], message: 'Enter a valid email address' });
     if (values.gstin !== '') {
@@ -37,7 +44,7 @@ const FormSchema = z
   });
 type FormValues = z.input<typeof FormSchema>;
 
-const FIELDS = ['name', 'phone', 'email', 'address', 'stateCode', 'gstin'] as const;
+const FIELDS = ['name', 'phone', 'secondaryPhone', 'email', 'address', 'stateCode', 'gstin'] as const;
 type FieldName = (typeof FIELDS)[number];
 const isField = (name: string): name is FieldName => (FIELDS as readonly string[]).includes(name);
 
@@ -61,6 +68,7 @@ export function CustomerFormDialog({ customer, onClose, onSaved }: CustomerFormD
     defaultValues: {
       name: customer?.name ?? '',
       phone: customer?.phone ?? '',
+      secondaryPhone: customer?.secondaryPhone ?? '',
       email: customer?.email ?? '',
       address: customer?.address ?? '',
       stateCode: customer?.stateCode ?? '',
@@ -74,6 +82,7 @@ export function CustomerFormDialog({ customer, onClose, onSaved }: CustomerFormD
     const body = {
       name: values.name,
       phone: values.phone,
+      secondaryPhone: values.secondaryPhone === '' ? null : values.secondaryPhone,
       email: values.email === '' ? null : values.email,
       address: values.address === '' ? null : values.address,
       stateCode: values.stateCode === '' ? null : values.stateCode,
@@ -123,6 +132,20 @@ export function CustomerFormDialog({ customer, onClose, onSaved }: CustomerFormD
             <FormField label="Phone" error={errors.phone?.message} hint="10-digit mobile number">
               {(props) => (
                 <Input {...props} inputMode="numeric" autoComplete="off" {...register('phone')} />
+              )}
+            </FormField>
+            <FormField
+              label="Secondary phone"
+              error={errors.secondaryPhone?.message}
+              hint="Optional 10-digit mobile number"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  {...register('secondaryPhone')}
+                />
               )}
             </FormField>
             <FormField label="Email" error={errors.email?.message}>

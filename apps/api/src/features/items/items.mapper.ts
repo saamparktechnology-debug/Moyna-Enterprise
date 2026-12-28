@@ -30,6 +30,7 @@ export function toItemDto(row: ItemRow, viewer: ItemViewer): Item {
     taxRate: row.taxRate === null ? null : row.taxRate.toFixed(2),
     reorderLevel: row.reorderLevel,
     isSerialized: row.isSerialized,
+    isVehicle: row.isVehicle,
     isActive: row.isActive,
     actualPurchasePrice: viewer.isSuperAdmin ? (row.actualPurchasePrice?.toFixed(2) ?? null) : null,
     displayPurchasePrice: row.displayPurchasePrice?.toFixed(2) ?? null,
@@ -53,6 +54,7 @@ export function itemSnapshot(row: ItemRow): Record<string, unknown> {
     taxRate: row.taxRate === null ? null : row.taxRate.toFixed(2),
     reorderLevel: row.reorderLevel,
     isSerialized: row.isSerialized,
+    isVehicle: row.isVehicle,
     isActive: row.isActive,
     // The audit log is readable by managers, so the real price is recorded only as "set or not".
     displayPurchasePrice: row.displayPurchasePrice?.toFixed(2) ?? null,

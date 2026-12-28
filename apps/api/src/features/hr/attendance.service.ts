@@ -1,6 +1,7 @@
 //apps\api\src\features\hr\attendance.service.ts
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  AttendanceBookQuerySchema,
   AttendanceListQuerySchema,
   CorrectAttendanceRequestSchema,
   CreatePunchRequestSchema,
@@ -11,21 +12,27 @@ import {
   hoursBetween,
   monthBounds,
   todayInIndia,
+  weekdayOf,
   workDateOf,
 } from '@erp/contracts';
 import type {
   Attendance,
+  AttendanceBookCell,
+  AttendanceBookCode,
+  AttendanceBookDate,
+  AttendanceBookResponse,
+  AttendanceBookRow,
   AttendanceListResponse,
   MyAttendance,
   Punch,
   PunchListResponse,
+  Weekday,
 } from '@erp/contracts';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service.js';
 import {
   BusinessRuleError,
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   ValidationFailedError,
 } from '../../common/errors/domain-errors.js';
@@ -33,7 +40,7 @@ import { buildPage, toSkipTake } from '../../common/pagination/pagination.js';
 import type { TxClient } from '../../common/prisma/scoped-prisma.service.js';
 import { TransactionService } from '../../common/prisma/transaction.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
-import { loadHrSettings, loadOffDays } from './hr-settings.js';
+import { loadHrSettings, loadOffDays, weeklyOffFor } from './hr-settings.js';
 import {
   finalMonthIn,
   isManager,
@@ -42,6 +49,17 @@ import {
   parseIsoDate,
   userNames,
 } from './hr.shared.js';
+
+/** Formats an instant in India Standard Time (UTC+5:30) as DD-MM-YYYY HH:mm IST for human-readable messages. */
+function formatIst(value: Date): string {
+  const ist = new Date(value.getTime() + 330 * 60_000);
+  const dd = String(ist.getUTCDate()).padStart(2, '0');
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = ist.getUTCFullYear();
+  const hh = String(ist.getUTCHours()).padStart(2, '0');
+  const min = String(ist.getUTCMinutes()).padStart(2, '0');
+  return `${dd}-${mm}-${yyyy} ${hh}:${min} IST`;
+}
 
 const INCLUDE = {
   staff: { select: { employeeCode: true, userId: true, user: { select: { fullName: true } } } },
@@ -265,20 +283,221 @@ export class AttendanceService {
     });
   }
 
+  /** Monthly attendance register (one row per staff member, one cell per day of the month). */
+  async book(auth: AuthContext, rawQuery: unknown): Promise<AttendanceBookResponse> {
+    const query = AttendanceBookQuerySchema.parse(rawQuery);
+    const { first, last, days } = monthBounds(query.month);
+    const today = todayInIndia();
+    const dates: AttendanceBookDate[] = Array.from({ length: days }, (_, index) => {
+      const day = index + 1;
+      const date = `${query.month}-${String(day).padStart(2, '0')}`;
+      return { date, day, weekday: weekdayOf(date) };
+    });
+
+    return this.transactions.run(async (tx) => {
+      const hr = await loadHrSettings(tx);
+      const mine = isManager(auth) ? null : await ownStaffId(tx, auth);
+      if (!isManager(auth) && !mine) {
+        return { month: query.month, daysInMonth: days, dutyMinutes: hr.dutyMinutes, dates, rows: [] };
+      }
+
+      const staffWhere: Prisma.StaffWhereInput = {
+        joinDate: { lte: parseIsoDate(last) },
+        OR: [{ leftOn: null }, { leftOn: { gte: parseIsoDate(first) } }],
+        ...(mine ? { id: mine } : {}),
+        ...(query.branchId ? { branchId: query.branchId } : {}),
+      };
+      const people = await tx.staff.findMany({
+        where: staffWhere,
+        include: { user: { select: { fullName: true } } },
+        orderBy: [{ employeeCode: 'asc' }, { id: 'asc' }],
+      });
+      if (people.length === 0) {
+        return { month: query.month, daysInMonth: days, dutyMinutes: hr.dutyMinutes, dates, rows: [] };
+      }
+
+      const staffIds = people.map((p) => p.id);
+      const [attendanceRows, leaveRows, holidayRows, staffOffRows] = await Promise.all([
+        tx.attendance.findMany({
+          where: {
+            staffId: { in: staffIds },
+            workDate: { gte: parseIsoDate(first), lte: parseIsoDate(last) },
+          },
+          select: {
+            staffId: true,
+            workDate: true,
+            checkIn: true,
+            checkOut: true,
+            workedMinutes: true,
+          },
+        }),
+        tx.leaveRequest.findMany({
+          where: {
+            staffId: { in: staffIds },
+            status: 'APPROVED',
+            fromDate: { lte: parseIsoDate(last) },
+            toDate: { gte: parseIsoDate(first) },
+          },
+          select: { staffId: true, fromDate: true, toDate: true, kind: true },
+        }),
+        tx.holiday.findMany({
+          where: { holidayDate: { gte: parseIsoDate(first), lte: parseIsoDate(last) } },
+          select: { holidayDate: true, name: true },
+        }),
+        tx.staffDayOff.findMany({
+          where: {
+            staffId: { in: staffIds },
+            offDate: { gte: parseIsoDate(first), lte: parseIsoDate(last) },
+          },
+          select: { staffId: true, offDate: true, name: true },
+        }),
+      ]);
+
+      const attByStaffDate = new Map<string, (typeof attendanceRows)[number]>();
+      for (const row of attendanceRows) {
+        attByStaffDate.set(`${row.staffId}:${isoDate(row.workDate)}`, row);
+      }
+
+      const holidayByDate = new Map<string, string | null>(
+        holidayRows.map((row) => [isoDate(row.holidayDate), row.name]),
+      );
+
+      const ownOffByStaffDate = new Map<string, string | null>();
+      for (const row of staffOffRows) {
+        ownOffByStaffDate.set(`${row.staffId}:${isoDate(row.offDate)}`, row.name);
+      }
+
+      const leaveByStaff = new Map<string, { from: string; to: string; kind: string }[]>();
+      for (const row of leaveRows) {
+        const list = leaveByStaff.get(row.staffId) ?? [];
+        list.push({ from: isoDate(row.fromDate), to: isoDate(row.toDate), kind: row.kind });
+        leaveByStaff.set(row.staffId, list);
+      }
+
+      const fullDayThreshold = Math.round(hr.dutyMinutes * 0.75);
+
+      const rows: AttendanceBookRow[] = people.map((person) => {
+        const joined = isoDate(person.joinDate);
+        const left = person.leftOn ? isoDate(person.leftOn) : null;
+        const weekly = new Set<Weekday>(weeklyOffFor(person.weeklyOffDays, hr.weeklyOff));
+        const personLeaves = leaveByStaff.get(person.id) ?? [];
+
+        let present = 0;
+        let halfDay = 0;
+        let open = 0;
+        let leave = 0;
+        let absent = 0;
+        let off = 0;
+        let workedMinutes = 0;
+
+        const cells: AttendanceBookCell[] = dates.map(({ date, weekday }) => {
+          if (date < joined || (left && date > left) || date > today) {
+            return { date, code: '-', workedMinutes: 0, note: null };
+          }
+
+          const att = attByStaffDate.get(`${person.id}:${date}`);
+          if (att && att.checkIn) {
+            workedMinutes += att.workedMinutes;
+            if (!att.checkOut) {
+              open += 1;
+              return {
+                date,
+                code: 'O' as AttendanceBookCode,
+                workedMinutes: att.workedMinutes,
+                note: `Open punch from ${formatIst(att.checkIn)}`,
+              };
+            }
+            if (att.workedMinutes >= fullDayThreshold) {
+              present += 1;
+              return {
+                date,
+                code: 'P' as AttendanceBookCode,
+                workedMinutes: att.workedMinutes,
+                note: null,
+              };
+            }
+            halfDay += 1;
+            return {
+              date,
+              code: 'HD' as AttendanceBookCode,
+              workedMinutes: att.workedMinutes,
+              note: null,
+            };
+          }
+
+          const matchedLeave = personLeaves.find((item) => date >= item.from && date <= item.to);
+          if (matchedLeave) {
+            leave += 1;
+            return {
+              date,
+              code: 'L' as AttendanceBookCode,
+              workedMinutes: 0,
+              note: matchedLeave.kind === 'UNPAID' ? 'Unpaid leave' : 'Paid leave',
+            };
+          }
+
+          const ownOffKey = `${person.id}:${date}`;
+          if (ownOffByStaffDate.has(ownOffKey)) {
+            off += 1;
+            return {
+              date,
+              code: 'W' as AttendanceBookCode,
+              workedMinutes: 0,
+              note: ownOffByStaffDate.get(ownOffKey) ?? 'Day off',
+            };
+          }
+
+          if (holidayByDate.has(date)) {
+            off += 1;
+            return {
+              date,
+              code: 'H' as AttendanceBookCode,
+              workedMinutes: 0,
+              note: holidayByDate.get(date) ?? 'Holiday',
+            };
+          }
+
+          if (weekly.has(weekday)) {
+            off += 1;
+            return {
+              date,
+              code: 'W' as AttendanceBookCode,
+              workedMinutes: 0,
+              note: 'Weekly off',
+            };
+          }
+
+          absent += 1;
+          return { date, code: 'A' as AttendanceBookCode, workedMinutes: 0, note: null };
+        });
+
+        return {
+          staffId: person.id,
+          staffName: person.user.fullName,
+          employeeCode: person.employeeCode,
+          department: person.department,
+          designation: person.designation,
+          days: cells,
+          totals: { present, halfDay, open, leave, absent, off, workedMinutes },
+        };
+      });
+
+      return { month: query.month, daysInMonth: days, dutyMinutes: hr.dutyMinutes, dates, rows };
+    });
+  }
+
   // ---------- correcting ----------
 
   /**
-   * A manager sets or corrects a day's attendance. It must be a day the person worked here (not before they joined or
-   * after they left, not in the future, not on approved leave, not in a month whose payroll is final), and a manager does
-   * not correct their own record. The old and new times are audited with the reason.
+   * A manager or admin sets or corrects a day's attendance. It must be a day the person worked here (not before they joined
+   * or after they left, not in the future, not on approved leave, not in a month whose payroll is final). The old and new
+   * times are audited with the reason.
    */
   async correct(auth: AuthContext, body: unknown): Promise<Attendance> {
     const input = CorrectAttendanceRequestSchema.parse(body);
     return this.transactions.run(async (tx) => {
       const staff = await tx.staff.findUnique({ where: { id: input.staffId } });
       if (!staff) throw new NotFoundError('Staff profile', input.staffId);
-      if (staff.userId === auth.userId && !auth.isSuperAdmin)
-        throw new ForbiddenError('You cannot correct your own attendance. Ask another manager');
       const problems = [];
       if (input.workDate > todayInIndia())
         problems.push({
@@ -379,20 +598,33 @@ export class AttendanceService {
       const { dutyMinutes } = await loadHrSettings(tx);
       const mine = isManager(auth) ? null : await ownStaffId(tx, auth);
       if (!isManager(auth) && !mine) return { date: query.date, dutyMinutes, items: [] };
-      const rows = await tx.attendancePunch.findMany({
-        where: {
-          workDate: parseIsoDate(query.date),
-          ...(mine ? { staffId: mine } : query.staffId ? { staffId: query.staffId } : {}),
-          ...(query.branchId ? { branchId: query.branchId } : {}),
-        },
-        include: PUNCH_INCLUDE,
-        orderBy: [{ staff: { employeeCode: 'asc' } }, { punchedInAt: 'asc' }, { id: 'asc' }],
-      });
+      const scopeFilter = {
+        ...(mine ? { staffId: mine } : query.staffId ? { staffId: query.staffId } : {}),
+        ...(query.branchId ? { branchId: query.branchId } : {}),
+      };
+      const [rows, openRows] = await Promise.all([
+        tx.attendancePunch.findMany({
+          where: { workDate: parseIsoDate(query.date), ...scopeFilter },
+          include: PUNCH_INCLUDE,
+          orderBy: [{ staff: { employeeCode: 'asc' } }, { punchedInAt: 'asc' }, { id: 'asc' }],
+        }),
+        tx.attendancePunch.findMany({
+          where: { punchedOutAt: null, ...scopeFilter },
+          include: PUNCH_INCLUDE,
+          orderBy: [{ punchedInAt: 'asc' }, { id: 'asc' }],
+          take: 50,
+        }),
+      ]);
       const names = await userNames(
         tx,
-        rows.map((row) => row.editedBy),
+        [...rows, ...openRows].map((row) => row.editedBy),
       );
-      return { date: query.date, dutyMinutes, items: rows.map((row) => toPunchDto(row, names)) };
+      return {
+        date: query.date,
+        dutyMinutes,
+        items: rows.map((row) => toPunchDto(row, names)),
+        openPunches: openRows.map((row) => toPunchDto(row, names)),
+      };
     });
   }
 
@@ -634,19 +866,18 @@ export class AttendanceService {
   }
 
   /**
-   * The rules for a manager changing punches: a day the person worked here (not before they joined, after they left, in the
-   * future, on approved leave, or in a month whose payroll is final), and never their own punches unless a Super Admin.
+   * The rules for a manager or admin changing punches: a day the person worked here (not before they joined, after they left,
+   * in the future, on approved leave, or in a month whose payroll is final). Admins with `attendance.edit_punches` may also
+   * manage their own punches, with every change audited.
    */
   private async assertPunchAllowed(
     tx: TxClient,
-    auth: AuthContext,
+    _auth: AuthContext,
     staff: { id: string; userId: string; joinDate: Date; leftOn: Date | null },
     days: readonly string[],
     inAt: Date | null,
     outAt: Date | null,
   ): Promise<void> {
-    if (staff.userId === auth.userId && !auth.isSuperAdmin)
-      throw new ForbiddenError('You cannot change your own punches. Ask another manager');
     const now = new Date();
     const problems = [];
     if (inAt && inAt.getTime() > now.getTime())
@@ -691,7 +922,10 @@ export class AttendanceService {
     }
   }
 
-  /** A person's punches never overlap, and only one can be open. */
+  /**
+   * A person's punches never overlap, and only one can be open at a time. A stale open punch from an earlier day does not
+   * block recording a closed punch on a different day, so managers can enter today's shift and close old open punches cleanly.
+   */
   private async assertNoClash(
     tx: TxClient,
     staffId: string,
@@ -699,30 +933,57 @@ export class AttendanceService {
     inAt: Date,
     outAt: Date | null,
   ): Promise<void> {
-    const clash = await tx.attendancePunch.findFirst({
-      where: {
-        staffId,
-        ...(ownId ? { id: { not: ownId } } : {}),
-        punchedInAt: { lt: outAt ?? new Date('9999-12-31T00:00:00.000Z') },
-        OR: [{ punchedOutAt: null }, { punchedOutAt: { gt: inAt } }],
-      },
-    });
-    if (clash)
-      throw new ConflictError('That overlaps another punch of the same person', [
-        {
-          field: 'punchedInAt',
-          message: clash.punchedOutAt
-            ? `They have a punch from ${clash.punchedInAt.toISOString()} to ${clash.punchedOutAt.toISOString()}`
-            : `They have a punch from ${clash.punchedInAt.toISOString()} that is still open`,
-        },
-      ]);
+    const exclude = ownId ? { id: { not: ownId } } : {};
     if (!outAt) {
       const open = await tx.attendancePunch.findFirst({
-        where: { staffId, punchedOutAt: null, ...(ownId ? { id: { not: ownId } } : {}) },
+        where: { staffId, punchedOutAt: null, ...exclude },
+        orderBy: { punchedInAt: 'desc' },
       });
       if (open)
         throw new ConflictError('They already have a punch that is still open', [
-          { field: 'punchedOutAt', message: 'Close the open punch first' },
+          {
+            field: 'punchedOutAt',
+            message: `Open punch from ${formatIst(open.punchedInAt)} — close it first, or enter a punch out time here`,
+          },
+        ]);
+    }
+
+    const closedClash = await tx.attendancePunch.findFirst({
+      where: {
+        staffId,
+        ...exclude,
+        punchedInAt: { lt: outAt ?? new Date('9999-12-31T00:00:00.000Z') },
+        punchedOutAt: { not: null, gt: inAt },
+      },
+      orderBy: { punchedInAt: 'asc' },
+    });
+    if (closedClash && closedClash.punchedOutAt)
+      throw new ConflictError('That overlaps another punch of the same person', [
+        {
+          field: 'punchedInAt',
+          message: `They have a punch from ${formatIst(closedClash.punchedInAt)} to ${formatIst(closedClash.punchedOutAt)}`,
+        },
+      ]);
+
+    if (outAt) {
+      const day = parseIsoDate(workDateOf(inAt));
+      const openWindowStart = new Date(inAt.getTime() - MAX_OPEN_SHIFT_HOURS * 3_600_000);
+      const openClash = await tx.attendancePunch.findFirst({
+        where: {
+          staffId,
+          ...exclude,
+          punchedOutAt: null,
+          punchedInAt: { lt: outAt },
+          OR: [{ workDate: day }, { punchedInAt: { gte: openWindowStart } }],
+        },
+        orderBy: { punchedInAt: 'desc' },
+      });
+      if (openClash)
+        throw new ConflictError('That overlaps another punch of the same person', [
+          {
+            field: 'punchedInAt',
+            message: `They have an open punch from ${formatIst(openClash.punchedInAt)} — close it first`,
+          },
         ]);
     }
   }

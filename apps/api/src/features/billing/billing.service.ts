@@ -143,7 +143,17 @@ export class BillingService {
     const search = query.search?.trim();
     if (search) {
       const like = { contains: escapeLike(search), mode: 'insensitive' as const };
-      filters.push({ OR: [{ invoiceNo: like }, { customer: { name: like } }] });
+      filters.push({
+        OR: [
+          { invoiceNo: like },
+          { customer: { name: like } },
+          { customer: { phone: like } },
+          { customer: { secondaryPhone: like } },
+          { customer: { address: like } },
+          { invoiceLines: { some: { item: { name: like } } } },
+          { invoiceLines: { some: { item: { itemCode: like } } } },
+        ],
+      });
     }
     const where: Prisma.InvoiceWhereInput = { AND: filters };
     const orderBy = toOrderBy(INVOICE_SORT_FIELDS, query, { field: 'createdAt', order: 'desc' });
@@ -255,6 +265,8 @@ export class BillingService {
           dueDate: input.dueDate,
           brokerId: input.brokerId,
           commission: input.commission,
+          servicePlanId: input.servicePlanId,
+          vehicleBilling: input.vehicleBilling,
         };
         const row = await this.insertDraft(tx, auth, branchId, resolved, null);
         await this.audit.record(tx, {
@@ -312,6 +324,7 @@ export class BillingService {
       data: {
         name: customer.name,
         phone: customer.phone,
+        secondaryPhone: customer.secondaryPhone ?? null,
         email: customer.email ?? null,
         address: customer.address ?? null,
         stateCode: customer.stateCode ?? null,
@@ -327,6 +340,7 @@ export class BillingService {
       newValue: {
         name: created.name,
         phone: created.phone,
+        secondaryPhone: created.secondaryPhone,
         email: created.email,
         address: created.address,
         stateCode: created.stateCode,
@@ -347,6 +361,7 @@ export class BillingService {
         await this.quotations.assertInvoiceMatches(tx, current.quotationId, input);
       const prepared = await this.prepare(tx, current.branchId, input);
       await this.commissions.assertUsable(tx, input.brokerId);
+      const servicePlan = await this.resolveServicePlan(tx, input.servicePlanId);
       await this.clearLines(tx, id);
       await this.saveHsn(tx, auth, prepared);
       await tx.invoiceLine.createMany({
@@ -363,11 +378,16 @@ export class BillingService {
           ...this.commissionColumns(input),
           ...(keepsGift ? {} : this.noGiftPhoto()),
           dueDate: input.dueDate ? parseIsoDate(input.dueDate) : null,
+          servicePlanId: servicePlan?.id ?? null,
+          freeServiceCount: servicePlan?.serviceCount ?? null,
+          freeServiceNotes: servicePlan?.description ?? null,
+          ...(await this.vehicleColumns(tx, prepared, input.vehicleBilling)),
           ...this.headerData(prepared),
           updatedBy: auth.userId,
         },
       });
       const row = await this.reload(tx, id);
+      await this.createVehicleSaleIfNeeded(tx, auth, row);
       await this.audit.record(tx, {
         action: 'INVOICE_DRAFT_UPDATED',
         entityType: 'Invoice',
@@ -558,11 +578,14 @@ export class BillingService {
           dueDate: input.dueDate,
           brokerId: quotation.brokerId,
           commission: null,
+          servicePlanId: null,
+          vehicleBilling: null,
           lines: lines.map((line) => ({
             itemId: line.itemId,
             qty: line.qty,
             unitPrice: money(line.unitPrice),
             discountAmount: money(line.discountAmount),
+            isFreeGift: false,
             ...(line.serialUnitId ? { serialUnitId: line.serialUnitId } : {}),
           })),
         },
@@ -605,6 +628,7 @@ export class BillingService {
             qty: line.qty,
             unitPrice: money(line.unitPrice),
             discountAmount: money(line.discountAmount),
+            isFreeGift: line.isFreeGift,
             ...(line.taxRate === null ? {} : { taxRate: money(line.taxRate) }),
             ...(line.hsnCode === null ? {} : { hsnCode: line.hsnCode }),
             ...(line.serialUnitId ? { serialUnitId: line.serialUnitId } : {}),
@@ -666,6 +690,31 @@ export class BillingService {
           updatedBy: auth.userId,
         },
       });
+      if (current.servicePlanId) {
+        const plan = await tx.servicePlan.findUnique({ where: { id: current.servicePlanId } });
+        if (plan && plan.serviceCount > 0) {
+          const baseDate = parseIsoDate(today);
+          const intervalDays =
+            plan.intervalDays ?? Math.max(1, Math.round((plan.validityMonths * 30) / plan.serviceCount));
+          await tx.invoiceFreeService.createMany({
+            data: Array.from({ length: plan.serviceCount }, (_, idx) => {
+              const serviceNo = idx + 1;
+              const due = new Date(baseDate.getTime() + serviceNo * intervalDays * 86_400_000);
+              return {
+                branchId: current.branchId,
+                invoiceId: id,
+                servicePlanId: plan.id,
+                serviceNo,
+                planName: plan.name,
+                dueDate: due,
+                status: 'PENDING',
+                createdBy: auth.userId,
+                updatedBy: auth.userId,
+              };
+            }),
+          });
+        }
+      }
       const row = await this.reload(tx, id);
       await this.commissions.accrue(tx, auth, row);
       await this.quotations.onInvoiceIssued(tx, auth, row, {
@@ -734,11 +783,29 @@ export class BillingService {
                   ...(cancelled.giftName ? { giftName: cancelled.giftName } : {}),
                 }
               : null,
+          servicePlanId: cancelled.servicePlanId,
+          vehicleBilling: cancelled.isVehicleSale
+            ? {
+                insuranceRequired: cancelled.vehicleInsuranceRequired,
+                insuranceAmount: money(cancelled.vehicleInsuranceAmount),
+                registrationRequired: cancelled.vehicleRegistrationRequired,
+                registrationAmount: money(cancelled.vehicleRegistrationAmount),
+                financeType: (cancelled.vehicleFinanceType === 'FINANCE' ? 'FINANCE' : 'CASH') as
+                  | 'CASH'
+                  | 'FINANCE',
+                financierName: cancelled.vehicleFinancierName,
+                financeAmount: money(cancelled.vehicleFinanceAmount),
+                downPaymentAmount: money(cancelled.vehicleDownPayment),
+                emiAmount: money(cancelled.vehicleEmiAmount),
+                emiTenureMonths: cancelled.vehicleEmiTenureMonths,
+              }
+            : null,
           lines: cancelled.invoiceLines.map((line) => ({
             itemId: line.itemId,
             qty: line.qty,
             unitPrice: money(line.unitPrice),
             discountAmount: money(line.discountAmount),
+            isFreeGift: line.isFreeGift,
             ...(line.details ? { details: line.details } : {}),
             ...(line.serialUnitId ? { serialUnitId: line.serialUnitId } : {}),
           })),
@@ -827,6 +894,10 @@ export class BillingService {
         cancelReason: reason,
         updatedBy: auth.userId,
       },
+    });
+    await tx.invoiceFreeService.updateMany({
+      where: { invoiceId: id, status: 'PENDING' },
+      data: { status: 'CANCELLED', updatedBy: auth.userId },
     });
     const row = await this.reload(tx, id);
     await this.commissions.reverseForCancellation(tx, auth, id);
@@ -1041,18 +1112,21 @@ export class BillingService {
       }
       // The type of the invoice decides whether GST is charged, not the product. The biller picks the rate and the
       // HSN code on the line; the item's own are only the starting point.
-      const taxRate =
+      const rawTaxRate =
         line.taxRate === undefined
           ? item.taxRate
           : line.taxRate === null
             ? null
             : new Prisma.Decimal(line.taxRate);
+      const taxRate = line.isFreeGift && rawTaxRate === null ? new Prisma.Decimal(0) : rawTaxRate;
       const hsnCode = line.hsnCode === undefined ? item.hsnCode : line.hsnCode;
       if (input.type === 'GST') {
-        if (taxRate === null) at('taxRate', `Choose the GST rate for ${item.itemCode}`);
-        else if (!activeRates.has(taxRate.toFixed(2)))
-          at('taxRate', 'Choose a GST rate from the list');
-        if (options.requireHsn && customer.gstin && !hsnCode)
+        if (!line.isFreeGift) {
+          if (taxRate === null) at('taxRate', `Choose the GST rate for ${item.itemCode}`);
+          else if (!activeRates.has(taxRate.toFixed(2)))
+            at('taxRate', 'Choose a GST rate from the list');
+        }
+        if (options.requireHsn && customer.gstin && !hsnCode && !line.isFreeGift)
           at(
             'hsnCode',
             `Enter the HSN code for ${item.itemCode}: a buyer with a GSTIN needs it on the invoice`,
@@ -1063,6 +1137,7 @@ export class BillingService {
     // No sale below the item's minimum selling price. The price that counts is what the buyer pays per unit before
     // GST, after any discount on the line.
     input.lines.forEach((line, index) => {
+      if (line.isFreeGift) return;
       const item = byId.get(line.itemId);
       if (!item?.minSellingPrice || Number(line.qty) <= 0) return;
       const net = new Prisma.Decimal(line.unitPrice)
@@ -1083,17 +1158,20 @@ export class BillingService {
     const calc = calculateInvoice(
       prepared.map((line) => ({
         qty: line.input.qty,
-        unitPrice: line.input.unitPrice,
-        discountAmount: line.input.discountAmount ?? '0',
+        unitPrice: line.input.isFreeGift ? '0.00' : line.input.unitPrice,
+        discountAmount: line.input.isFreeGift ? '0.00' : (line.input.discountAmount ?? '0'),
         taxRate: line.tax.taxRate,
       })),
       { type: input.type, interState },
     );
+    // Branches without their own GSTIN fall back to the single company GSTIN configured in Settings.
+    const effectiveGstin =
+      branch.gstin ?? (await loadCompanyProfile(tx, branch.name)).gstin;
     return {
       branch: {
         id: branch.id,
         code: branch.code,
-        gstin: branch.gstin,
+        gstin: effectiveGstin,
         stateCode: branch.stateCode,
       },
       customer: {
@@ -1118,7 +1196,10 @@ export class BillingService {
   private assertMayIssue(auth: AuthContext, prepared: Prepared): void {
     if (prepared.type === 'GST' && !prepared.branch.gstin)
       throw new BusinessRuleError('This branch has no GSTIN, so it cannot issue a GST invoice', [
-        { field: 'type', message: `Add a GSTIN to branch ${prepared.branch.code} first` },
+        {
+          field: 'type',
+          message: `Add a GSTIN in Company Settings or to branch ${prepared.branch.code} first`,
+        },
       ]);
     const flagged = prepared.calc.lines.flatMap((line, index) =>
       line.needsDiscountApproval ? [index] : [],
@@ -1224,10 +1305,11 @@ export class BillingService {
         itemId: line.item.id,
         serialUnitId: line.input.serialUnitId ?? null,
         details: cleanDetails(line.input.details),
+        isFreeGift: line.input.isFreeGift,
         qty: line.input.qty,
         hsnCode: gst ? line.tax.hsnCode : null,
         taxRate: gst ? line.tax.taxRate : null,
-        unitPrice: line.input.unitPrice,
+        unitPrice: line.input.isFreeGift ? '0.00' : line.input.unitPrice,
         discountAmount: calc.discount,
         taxableAmount: calc.taxable,
         cgstAmount: calc.cgst,
@@ -1256,7 +1338,7 @@ export class BillingService {
         hsnCode: gst ? line.tax.hsnCode : null,
         taxRate: gst && line.tax.taxRate ? money(line.tax.taxRate) : null,
         qty: line.input.qty,
-        unitPrice: money(new Prisma.Decimal(line.input.unitPrice)),
+        unitPrice: line.input.isFreeGift ? '0.00' : money(new Prisma.Decimal(line.input.unitPrice)),
         discountAmount: money(calc.discount),
         taxableAmount: money(calc.taxable),
         cgstAmount: money(calc.cgst),
@@ -1266,6 +1348,7 @@ export class BillingService {
         serialUnitId: line.input.serialUnitId ?? null,
         serialNo: line.serialNo,
         details: cleanDetails(line.input.details),
+        isFreeGift: line.input.isFreeGift,
       };
     });
   }
@@ -1280,6 +1363,7 @@ export class BillingService {
   ): Promise<InvoiceRow> {
     const prepared = await this.prepare(tx, branchId, input);
     await this.commissions.assertUsable(tx, input.brokerId);
+    const servicePlan = await this.resolveServicePlan(tx, input.servicePlanId);
     const created = await tx.invoice.create({
       data: {
         branchId,
@@ -1289,6 +1373,10 @@ export class BillingService {
         ...this.commissionColumns(input),
         status: 'DRAFT',
         dueDate: input.dueDate ? parseIsoDate(input.dueDate) : null,
+        servicePlanId: servicePlan?.id ?? null,
+        freeServiceCount: servicePlan?.serviceCount ?? null,
+        freeServiceNotes: servicePlan?.description ?? null,
+        ...(await this.vehicleColumns(tx, prepared, input.vehicleBilling)),
         replacesInvoiceId,
         quotationId,
         ...this.headerData(prepared),
@@ -1301,6 +1389,115 @@ export class BillingService {
       data: this.lineRows(prepared, created.id, branchId, auth.userId),
     });
     return this.reload(tx, created.id);
+  }
+
+  private async vehicleColumns(
+    tx: TxClient,
+    prepared: Prepared,
+    vehicleBilling: ResolvedBodyInput['vehicleBilling'],
+  ) {
+    const itemIds = [...new Set(prepared.lines.map((line) => line.input.itemId))];
+    const hasVehicleItem =
+      itemIds.length > 0 &&
+      (await tx.item.count({ where: { id: { in: itemIds }, isVehicle: true } })) > 0;
+    const isVehicleSale = hasVehicleItem || Boolean(vehicleBilling);
+    if (!isVehicleSale) {
+      return {
+        isVehicleSale: false,
+        vehicleInsuranceRequired: false,
+        vehicleInsuranceAmount: new Prisma.Decimal(0),
+        vehicleRegistrationRequired: false,
+        vehicleRegistrationAmount: new Prisma.Decimal(0),
+        vehicleFinanceType: null,
+        vehicleFinancierName: null,
+        vehicleFinanceAmount: new Prisma.Decimal(0),
+        vehicleDownPayment: new Prisma.Decimal(0),
+        vehicleEmiAmount: new Prisma.Decimal(0),
+        vehicleEmiTenureMonths: null,
+      };
+    }
+    const vb = vehicleBilling ?? {
+      insuranceRequired: true,
+      insuranceAmount: '0.00',
+      registrationRequired: true,
+      registrationAmount: '0.00',
+      financeType: 'CASH' as const,
+      financierName: null,
+      financeAmount: '0.00',
+      downPaymentAmount: '0.00',
+      emiAmount: '0.00',
+      emiTenureMonths: null,
+    };
+    return {
+      isVehicleSale: true,
+      vehicleInsuranceRequired: vb.insuranceRequired,
+      vehicleInsuranceAmount: new Prisma.Decimal(vb.insuranceAmount),
+      vehicleRegistrationRequired: vb.registrationRequired,
+      vehicleRegistrationAmount: new Prisma.Decimal(vb.registrationAmount),
+      vehicleFinanceType: vb.financeType,
+      vehicleFinancierName: vb.financierName ? vb.financierName : null,
+      vehicleFinanceAmount: new Prisma.Decimal(vb.financeAmount),
+      vehicleDownPayment: new Prisma.Decimal(vb.downPaymentAmount),
+      vehicleEmiAmount: new Prisma.Decimal(vb.emiAmount),
+      vehicleEmiTenureMonths: vb.emiTenureMonths ?? null,
+    };
+  }
+
+  private async createVehicleSaleIfNeeded(
+    tx: TxClient,
+    auth: AuthContext,
+    row: InvoiceRow,
+  ): Promise<void> {
+    const vehicleLine = row.invoiceLines.find((line) => line.item.isVehicle) ?? null;
+    if (!row.isVehicleSale && !vehicleLine) return;
+    const existing = await tx.vehicleSale.findUnique({ where: { invoiceId: row.id } });
+    if (existing) return;
+    const primaryLine = vehicleLine ?? row.invoiceLines[0] ?? null;
+    const insuranceRequired = row.vehicleInsuranceRequired;
+    const registrationRequired = row.vehicleRegistrationRequired;
+    await tx.vehicleSale.create({
+      data: {
+        branchId: row.branchId,
+        invoiceId: row.id,
+        customerId: row.customerId,
+        itemId: primaryLine?.itemId ?? null,
+        serialUnitId: primaryLine?.serialUnitId ?? null,
+        chassisNo: primaryLine?.serialUnit?.chassisNo ?? primaryLine?.serialUnit?.serialNo ?? null,
+        modelName: primaryLine?.item.name ?? null,
+        insuranceRequired,
+        insuranceStatus: insuranceRequired ? 'PENDING' : 'NOT_APPLICABLE',
+        insuranceAmount: row.vehicleInsuranceAmount,
+        registrationRequired,
+        registrationStatus: registrationRequired ? 'PENDING' : 'NOT_APPLICABLE',
+        registrationAmount: row.vehicleRegistrationAmount,
+        financeType: row.vehicleFinanceType === 'FINANCE' ? 'FINANCE' : 'CASH',
+        financierName: row.vehicleFinancierName,
+        financeAmount: row.vehicleFinanceAmount,
+        downPaymentAmount: row.vehicleDownPayment,
+        emiAmount: row.vehicleEmiAmount,
+        emiTenureMonths: row.vehicleEmiTenureMonths,
+        deliveryStatus: 'PENDING',
+        createdBy: auth.userId,
+        updatedBy: auth.userId,
+      },
+    });
+  }
+
+  private async resolveServicePlan(
+    tx: TxClient,
+    servicePlanId: string | null | undefined,
+  ): Promise<{ id: string; name: string; serviceCount: number; description: string | null } | null> {
+    if (!servicePlanId) return null;
+    const plan = await tx.servicePlan.findUnique({
+      where: { id: servicePlanId },
+      select: { id: true, name: true, serviceCount: true, description: true, isActive: true },
+    });
+    if (!plan || !plan.isActive) {
+      throw new ValidationFailedError('Choose an active free servicing plan', [
+        { field: 'servicePlanId', message: 'This servicing plan is not active' },
+      ]);
+    }
+    return plan;
   }
 
   // ---------- small helpers ----------

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VehicleBillingInfoSchema } from './vehicles.js';
 import { CreateCustomerRequestSchema } from './customers.js';
 import { GstRateValueSchema, HsnCodeValueSchema } from './items.js';
 import { DateOnlySchema } from './battery-dates.js';
@@ -59,6 +60,8 @@ export const InvoiceLineInputSchema = z
     serialUnitId: z.uuid().optional(),
     /** Printed under the item name: colour, motor, battery and so on, one row per line. Optional. */
     details: DetailsSchema.optional(),
+    /** When true, the item is gifted at Rs. 0 (still deducted from stock on issue). */
+    isFreeGift: z.boolean().default(false),
     /**
      * The GST rate for this line on a GST invoice, chosen by the biller. Left out, the item's own rate is the starting
      * point; `null` means none. The type of the invoice, not the product, decides whether GST is charged at all.
@@ -157,6 +160,10 @@ const InvoiceBodyShape = {
   brokerId: z.uuid().nullable().default(null),
   /** What was agreed with that broker for this sale. Only with a broker. */
   commission: InvoiceCommissionInputSchema.nullable().default(null),
+  /** Optional free servicing plan from the Servicing Master granted with this invoice. */
+  servicePlanId: z.uuid().nullable().default(null),
+  /** Optional vehicle billing details (Insurance, Registration, External Finance/EMI). */
+  vehicleBilling: VehicleBillingInfoSchema.nullable().optional(),
 };
 
 function commissionNeedsBroker(
@@ -256,6 +263,84 @@ const TotalsShape = {
   total: z.string(),
 };
 
+export const InvoicePaymentEntrySchema = z.object({
+  paymentId: z.string(),
+  receiptNo: z.string(),
+  paidOn: z.string(),
+  modeName: z.string(),
+  reference: z.string().nullable(),
+  amount: z.string(),
+});
+export type InvoicePaymentEntry = z.infer<typeof InvoicePaymentEntrySchema>;
+
+export const InvoicePaymentSummarySchema = z.object({
+  paid: z.string(),
+  credited: z.string(),
+  due: z.string(),
+  payments: z.array(InvoicePaymentEntrySchema),
+});
+export type InvoicePaymentSummary = z.infer<typeof InvoicePaymentSummarySchema>;
+
+export const FREE_SERVICE_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED'] as const;
+export const FreeServiceStatusSchema = z.enum(FREE_SERVICE_STATUSES);
+export type FreeServiceStatusName = z.infer<typeof FreeServiceStatusSchema>;
+
+export const ServicePlanSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  serviceCount: z.number().int(),
+  validityMonths: z.number().int(),
+  intervalDays: z.number().int().nullable(),
+  description: z.string().nullable(),
+  isActive: z.boolean(),
+  rowVersion: z.number().int(),
+});
+export type ServicePlan = z.infer<typeof ServicePlanSchema>;
+export const ServicePlanListResponseSchema = z.object({
+  items: z.array(ServicePlanSchema),
+});
+export type ServicePlanListResponse = z.infer<typeof ServicePlanListResponseSchema>;
+
+export const CreateServicePlanRequestSchema = z.object({
+  name: z.string().trim().min(2, 'Enter a plan name').max(120, 'Use at most 120 characters'),
+  serviceCount: z.number().int().min(1, 'At least 1 free service').max(24, 'At most 24'),
+  validityMonths: z.number().int().min(1, 'At least 1 month').max(60, 'At most 60 months'),
+  intervalDays: z.number().int().min(1, 'At least 1 day').max(365, 'At most 365 days').nullable().optional(),
+  description: z.string().trim().max(300, 'Use at most 300 characters').nullable().optional(),
+});
+export type CreateServicePlanRequest = z.input<typeof CreateServicePlanRequestSchema>;
+
+export const UpdateServicePlanRequestSchema = z.object({
+  name: z.string().trim().min(2, 'Enter a plan name').max(120, 'Use at most 120 characters').optional(),
+  serviceCount: z.number().int().min(1, 'At least 1 free service').max(24, 'At most 24').optional(),
+  validityMonths: z.number().int().min(1, 'At least 1 month').max(60, 'At most 60 months').optional(),
+  intervalDays: z.number().int().min(1, 'At least 1 day').max(365, 'At most 365 days').nullable().optional(),
+  description: z.string().trim().max(300, 'Use at most 300 characters').nullable().optional(),
+  isActive: z.boolean().optional(),
+  rowVersion: z.number().int().min(1),
+});
+export type UpdateServicePlanRequest = z.input<typeof UpdateServicePlanRequestSchema>;
+
+export const InvoiceFreeServiceSchema = z.object({
+  id: z.string(),
+  serviceNo: z.number().int(),
+  planName: z.string(),
+  dueDate: z.string().nullable(),
+  status: FreeServiceStatusSchema,
+  completedOn: z.string().nullable(),
+  completedByName: z.string().nullable(),
+  notes: z.string().nullable(),
+  rowVersion: z.number().int(),
+});
+export type InvoiceFreeService = z.infer<typeof InvoiceFreeServiceSchema>;
+
+export const CompleteFreeServiceRequestSchema = z.object({
+  completedOn: DateOnlySchema.optional(),
+  notes: z.string().trim().max(300, 'Use at most 300 characters').nullable().optional(),
+  rowVersion: z.number().int().min(1),
+});
+export type CompleteFreeServiceRequest = z.input<typeof CompleteFreeServiceRequestSchema>;
+
 export const InvoiceLineSchema = z.object({
   id: z.string().nullable(),
   itemId: z.string(),
@@ -278,6 +363,8 @@ export const InvoiceLineSchema = z.object({
   isSerialized: z.boolean().optional(),
   /** Printed under the item name, one row per line; `null` when there are none. */
   details: z.string().nullable().optional(),
+  /** Whether this inventory item was gifted at Rs. 0. */
+  isFreeGift: z.boolean().optional(),
   /** What one unit cost, as the viewer may know it: the real cost for a Super Admin, the shown cost for everyone else. */
   unitCost: z.string().nullable().optional(),
   /** Taxable amount less cost for the line, worked out with the same cost. `null` when no cost was recorded. */
@@ -295,8 +382,9 @@ export const InvoiceSchema = z.object({
   customerId: z.string(),
   customerName: z.string(),
   customerGstin: z.string().nullable(),
-  /** The buyer's mobile number and address, as printed on the invoice. */
+  /** The buyer's mobile number(s) and address, as printed on the invoice. */
   customerPhone: z.string().nullable().optional(),
+  customerSecondaryPhone: z.string().nullable().optional(),
   customerAddress: z.string().nullable().optional(),
   branchGstin: z.string().nullable(),
   /** The business's details for printing. Sent when one invoice is opened, not in lists. */
@@ -328,6 +416,17 @@ export const InvoiceSchema = z.object({
   lines: z.array(InvoiceLineSchema),
   /** Profit on an issued invoice for this viewer (see `InvoiceLine.unitCost`). `null` when it cannot be worked out. */
   profit: z.string().nullable().optional(),
+  /** Allocated payments, approved credit notes, and remaining balance due on this invoice. */
+  paymentSummary: InvoicePaymentSummarySchema.optional(),
+  /** Free servicing plan granted with this invoice, if any. */
+  servicePlanId: z.string().nullable().optional(),
+  servicePlanName: z.string().nullable().optional(),
+  freeServiceCount: z.number().int().nullable().optional(),
+  freeServiceNotes: z.string().nullable().optional(),
+  freeServices: z.array(InvoiceFreeServiceSchema).optional(),
+  /** Vehicle billing details if this invoice is a vehicle sale. */
+  isVehicleSale: z.boolean().optional(),
+  vehicleBilling: VehicleBillingInfoSchema.nullable().optional(),
   replacesInvoiceId: z.string().nullable(),
   replacesInvoiceNo: z.string().nullable(),
   cancelledAt: z.string().nullable(),

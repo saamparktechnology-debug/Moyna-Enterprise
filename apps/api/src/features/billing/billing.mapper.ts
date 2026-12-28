@@ -1,7 +1,9 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type {
   Invoice,
+  InvoiceFreeService,
   InvoiceLine,
+  InvoicePaymentSummary,
   InvoiceStatusName,
   InvoiceSummary,
   InvoiceTypeName,
@@ -21,6 +23,30 @@ export const INVOICE_INCLUDE = {
   invoiceLines: {
     include: { item: true, serialUnit: true },
     orderBy: [{ lineNo: 'asc' }],
+  },
+  paymentAllocations: {
+    where: { payment: { reversal: null } },
+    include: {
+      payment: {
+        select: {
+          id: true,
+          receiptNo: true,
+          paidOn: true,
+          reference: true,
+          paymentMode: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: [{ payment: { paidOn: 'asc' } }, { createdAt: 'asc' }],
+  },
+  creditNotes: {
+    where: { status: 'APPROVED' },
+    select: { amount: true },
+  },
+  servicePlan: { select: { id: true, name: true } },
+  freeServices: {
+    include: { completer: { select: { fullName: true } } },
+    orderBy: [{ serviceNo: 'asc' }],
   },
 } satisfies Prisma.InvoiceInclude;
 export type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof INVOICE_INCLUDE }>;
@@ -55,6 +81,7 @@ export function toLineDto(
     serialNo: line.serialUnit?.serialNo ?? null,
     isSerialized: line.item.isSerialized,
     details: line.details,
+    isFreeGift: line.isFreeGift,
     unitCost: cost === null ? null : money(cost),
     profit: profit === null ? null : money(profit),
   };
@@ -86,6 +113,34 @@ function commissionOf(row: InvoiceRow): Invoice['commission'] {
   };
 }
 
+function paymentSummaryOf(row: InvoiceRow): InvoicePaymentSummary {
+  const paid = row.paymentAllocations.reduce(
+    (sum, alloc) => sum.plus(alloc.amount),
+    new Prisma.Decimal(0),
+  );
+  const credited = row.creditNotes.reduce(
+    (sum, note) => sum.plus(note.amount),
+    new Prisma.Decimal(0),
+  );
+  const due =
+    row.status === 'CANCELLED'
+      ? new Prisma.Decimal(0)
+      : Prisma.Decimal.max(row.total.minus(credited).minus(paid), 0);
+  return {
+    paid: money(paid),
+    credited: money(credited),
+    due: money(due),
+    payments: row.paymentAllocations.map((alloc) => ({
+      paymentId: alloc.payment.id,
+      receiptNo: alloc.payment.receiptNo,
+      paidOn: alloc.payment.paidOn.toISOString().slice(0, 10),
+      modeName: alloc.payment.paymentMode.name,
+      reference: alloc.payment.reference,
+      amount: money(alloc.amount),
+    })),
+  };
+}
+
 export function toInvoiceDto(row: InvoiceRow, viewer: ProfitViewer): Invoice {
   return {
     id: row.id,
@@ -99,6 +154,7 @@ export function toInvoiceDto(row: InvoiceRow, viewer: ProfitViewer): Invoice {
     customerGstin: row.customerGstin,
     totalInWords: wordsUpper(row.total.toFixed(2)),
     customerPhone: row.customer.phone,
+    customerSecondaryPhone: row.customer.secondaryPhone,
     customerAddress: row.customer.address,
     branchGstin: row.branchGstin,
     brokerId: row.brokerId,
@@ -120,6 +176,39 @@ export function toInvoiceDto(row: InvoiceRow, viewer: ProfitViewer): Invoice {
     total: money(row.total),
     lines: row.invoiceLines.map((line) => toLineDto(line, viewer)),
     profit: profitOf(row, viewer),
+    paymentSummary: paymentSummaryOf(row),
+    servicePlanId: row.servicePlanId,
+    servicePlanName: row.servicePlan?.name ?? row.freeServices[0]?.planName ?? null,
+    freeServiceCount: row.freeServiceCount,
+    freeServiceNotes: row.freeServiceNotes,
+    isVehicleSale: row.isVehicleSale,
+    vehicleBilling: row.isVehicleSale
+      ? {
+          insuranceRequired: row.vehicleInsuranceRequired,
+          insuranceAmount: money(row.vehicleInsuranceAmount),
+          registrationRequired: row.vehicleRegistrationRequired,
+          registrationAmount: money(row.vehicleRegistrationAmount),
+          financeType: (row.vehicleFinanceType === 'FINANCE' ? 'FINANCE' : 'CASH') as
+            | 'CASH'
+            | 'FINANCE',
+          financierName: row.vehicleFinancierName,
+          financeAmount: money(row.vehicleFinanceAmount),
+          downPaymentAmount: money(row.vehicleDownPayment),
+          emiAmount: money(row.vehicleEmiAmount),
+          emiTenureMonths: row.vehicleEmiTenureMonths,
+        }
+      : null,
+    freeServices: row.freeServices.map((svc) => ({
+      id: svc.id,
+      serviceNo: svc.serviceNo,
+      planName: svc.planName,
+      dueDate: day(svc.dueDate),
+      status: svc.status as InvoiceFreeService['status'],
+      completedOn: day(svc.completedOn),
+      completedByName: svc.completer?.fullName ?? null,
+      notes: svc.notes,
+      rowVersion: svc.rowVersion,
+    })),
     replacesInvoiceId: row.replacesInvoiceId,
     replacesInvoiceNo: row.replaces?.invoiceNo ?? null,
     cancelledAt: row.cancelledAt?.toISOString() ?? null,

@@ -9,6 +9,7 @@ export function toCustomerDto(row: CustomerRow): Customer {
     id: row.id,
     name: row.name,
     phone: row.phone,
+    secondaryPhone: row.secondaryPhone,
     email: row.email,
     address: row.address,
     stateCode: row.stateCode,
@@ -24,6 +25,7 @@ export function customerSnapshot(row: CustomerRow): Record<string, unknown> {
   return {
     name: row.name,
     phone: row.phone,
+    secondaryPhone: row.secondaryPhone,
     email: row.email,
     address: row.address,
     stateCode: row.stateCode,

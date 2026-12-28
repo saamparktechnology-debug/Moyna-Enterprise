@@ -298,6 +298,8 @@ export const PunchListResponseSchema = z.object({
   /** The minutes of work that make one full day for pay. */
   dutyMinutes: z.number().int(),
   items: z.array(PunchSchema),
+  /** Any punches that are still open (missing a punch out), across all days, so managers can close them easily. */
+  openPunches: z.array(PunchSchema).optional(),
 });
 export type PunchListResponse = z.infer<typeof PunchListResponseSchema>;
 
@@ -398,6 +400,59 @@ export const MyAttendanceSchema = z.object({
   offDay: OffDaySchema.nullable().optional(),
 });
 export type MyAttendance = z.infer<typeof MyAttendanceSchema>;
+
+export const ATTENDANCE_BOOK_CODES = ['P', 'HD', 'O', 'L', 'H', 'W', 'A', '-'] as const;
+export const AttendanceBookCodeSchema = z.enum(ATTENDANCE_BOOK_CODES);
+export type AttendanceBookCode = z.infer<typeof AttendanceBookCodeSchema>;
+
+export const AttendanceBookQuerySchema = z.object({
+  month: MonthSchema,
+  branchId: z.uuid().optional(),
+});
+export type AttendanceBookQuery = z.input<typeof AttendanceBookQuerySchema>;
+
+export const AttendanceBookDateSchema = z.object({
+  date: z.string(),
+  day: z.number().int(),
+  weekday: WeekdaySchema,
+});
+export type AttendanceBookDate = z.infer<typeof AttendanceBookDateSchema>;
+
+export const AttendanceBookCellSchema = z.object({
+  date: z.string(),
+  code: AttendanceBookCodeSchema,
+  workedMinutes: z.number().int(),
+  note: z.string().nullable(),
+});
+export type AttendanceBookCell = z.infer<typeof AttendanceBookCellSchema>;
+
+export const AttendanceBookRowSchema = z.object({
+  staffId: z.string(),
+  staffName: z.string(),
+  employeeCode: z.string(),
+  department: z.string().nullable(),
+  designation: z.string().nullable(),
+  days: z.array(AttendanceBookCellSchema),
+  totals: z.object({
+    present: z.number().int(),
+    halfDay: z.number().int(),
+    open: z.number().int(),
+    leave: z.number().int(),
+    absent: z.number().int(),
+    off: z.number().int(),
+    workedMinutes: z.number().int(),
+  }),
+});
+export type AttendanceBookRow = z.infer<typeof AttendanceBookRowSchema>;
+
+export const AttendanceBookResponseSchema = z.object({
+  month: z.string(),
+  daysInMonth: z.number().int(),
+  dutyMinutes: z.number().int(),
+  dates: z.array(AttendanceBookDateSchema),
+  rows: z.array(AttendanceBookRowSchema),
+});
+export type AttendanceBookResponse = z.infer<typeof AttendanceBookResponseSchema>;
 
 // ---------- leave ----------
 

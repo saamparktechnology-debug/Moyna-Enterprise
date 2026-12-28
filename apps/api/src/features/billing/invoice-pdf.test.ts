@@ -278,8 +278,55 @@ describe('the invoice PDF', () => {
     // The arrow is drawn as a filled shape and "@serial" itself is never printed.
     expect(body).toContain(' f\n');
     expect(body).not.toContain('@serial');
-    // A single unit leaves the Rate column empty: the amount appears once, not twice.
-    expect(body.split('1,50,476.19').length - 1).toBe(1);
+    // Both Rate and Amount columns are populated even for a single unit.
+    expect(body.split('1,50,476.19').length - 1).toBe(2);
+  });
+
+  it('prints dedicated Discount column, free gift label, secondary phone, and payment details', () => {
+    const body = text({
+      ...base,
+      customerPhone: '9937117681',
+      customerSecondaryPhone: '9876543210',
+      lines: [
+        base.lines[0]!,
+        {
+          ...base.lines[0]!,
+          id: 'l-2',
+          itemName: 'Floor Mat',
+          qty: 1,
+          unitPrice: '0.00',
+          discountAmount: '0.00',
+          taxableAmount: '0.00',
+          igstAmount: '0.00',
+          amount: '0.00',
+          isFreeGift: true,
+        },
+      ],
+      paymentSummary: {
+        paid: '1500.00',
+        credited: '0.00',
+        due: '742.00',
+        payments: [
+          {
+            paymentId: 'p-1',
+            receiptNo: 'HQ/RCT/26-27/00001',
+            paidOn: '2026-10-08',
+            modeName: 'UPI',
+            reference: 'UTR123',
+            amount: '1500.00',
+          },
+        ],
+      },
+    });
+    expect(body).toContain('Discount');
+    expect(body).not.toContain('Less discount');
+    expect(body).toContain('Mob:- 9937117681 / 9876543210');
+    expect(body).toContain(inPdf('Floor Mat (FREE GIFT)'));
+    expect(body).toContain('(FREE)');
+    expect(body).toContain('Payment Details:');
+    expect(body).toContain('Paid: Rs. 1,500.00');
+    expect(body).toContain('Due: Rs. 742.00');
+    expect(body).toContain('UPI');
   });
 
   it('keeps one-unit lines without details exactly as before, serial number under the name', () => {
@@ -365,5 +412,18 @@ describe('the invoice PDF', () => {
     expect(pdf.subarray(0, 8).toString('latin1')).toBe('%PDF-1.4');
     // The unreadable logo is replaced by the default one, so the picture is still there.
     expect(pdf.toString('latin1')).toContain('/Subtype /Image');
+  });
+
+  it('prints the free servicing plan details in the footer when attached', () => {
+    const body = text({
+      ...base,
+      servicePlanId: 'sp-1',
+      servicePlanName: 'TOTO 3 Free Services',
+      freeServiceCount: 3,
+      freeServiceNotes: 'Every 90 days',
+    });
+    expect(body).toContain(inPdf('Free Servicing: TOTO 3 Free Services'));
+    expect(body).toContain(inPdf('3 free services'));
+    expect(body).toContain(inPdf('Every 90 days'));
   });
 });
