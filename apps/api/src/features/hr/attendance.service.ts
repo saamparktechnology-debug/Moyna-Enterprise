@@ -553,7 +553,7 @@ export class AttendanceService {
           punchedOutAt: input.checkOut ? new Date(input.checkOut) : null,
           source: 'MANAGER',
           editedBy: auth.userId,
-          editReason: input.reason,
+          editReason: input.reason ?? null,
           createdBy: auth.userId,
           updatedBy: auth.userId,
         },
@@ -649,7 +649,7 @@ export class AttendanceService {
           punchedOutAt: outAt,
           source: 'MANAGER',
           editedBy: auth.userId,
-          editReason: input.reason,
+          editReason: input.reason ?? null,
           createdBy: auth.userId,
           updatedBy: auth.userId,
         },
@@ -666,7 +666,7 @@ export class AttendanceService {
           workDate: day,
           punchedInAt: inAt.toISOString(),
           punchedOutAt: outAt?.toISOString() ?? null,
-          reason: input.reason,
+          reason: input.reason ?? null,
         },
       });
       return toPunchDto(row, await userNames(tx, [auth.userId]));
@@ -707,7 +707,7 @@ export class AttendanceService {
           workDate: parseIsoDate(newDay),
           source: 'MANAGER',
           editedBy: auth.userId,
-          editReason: input.reason,
+          editReason: input.reason ?? null,
           updatedBy: auth.userId,
         },
         include: PUNCH_INCLUDE,
@@ -728,7 +728,7 @@ export class AttendanceService {
           workDate: newDay,
           punchedInAt: inAt.toISOString(),
           punchedOutAt: outAt?.toISOString() ?? null,
-          reason: input.reason,
+          reason: input.reason ?? null,
         },
       });
       return toPunchDto(row, await userNames(tx, [auth.userId]));

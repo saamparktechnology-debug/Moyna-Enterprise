@@ -1,4 +1,4 @@
-import { DEFAULT_COMPANY_LOGO, type DocumentCompany } from '@erp/contracts';
+import { DEFAULT_COMPANY_LOGO, formatCompanyPhones, type DocumentCompany } from '@erp/contracts';
 import { PAGE_HEIGHT, PAGE_WIDTH, Page, fit, serifWidth, textWidth } from './pdf-kit.js';
 import type { Rgb } from './pdf-kit.js';
 import { parseImage } from './pdf-image.js';
@@ -71,7 +71,8 @@ export function drawLetterhead(
   const bottom = 690;
   page.frame(INNER.left, bottom, INNER.right - INNER.left, top - bottom, 0.8);
   page.styled(250 - serifWidth(label, 11) * 0.4, top - 18, label, 11, 'F2', RED);
-  if (company.phone) page.styled(366, top - 18, `Mob-${company.phone}`, 10, 'F2');
+  const phones = formatCompanyPhones(company);
+  if (phones) page.styled(366, top - 18, `Mob-${phones}`, 10, 'F2');
   // The logo sits at the top left and the heading moves right to make room.
   const logo = parseImage(company.logoDataUrl) ?? parseImage(DEFAULT_COMPANY_LOGO);
   let headLeft = INNER.left;

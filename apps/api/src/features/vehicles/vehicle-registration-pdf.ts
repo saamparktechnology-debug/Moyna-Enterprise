@@ -1,4 +1,4 @@
-import type { DocumentCompany, VehicleSale } from '@erp/contracts';
+import { formatCompanyPhones, type DocumentCompany, type VehicleSale } from '@erp/contracts';
 import {
   MARGIN,
   PAGE_HEIGHT,
@@ -62,7 +62,7 @@ export function buildVehicleRegistrationPdf(
     }
   }
   const contactParts = [
-    company.phone ? `Phone: ${company.phone}` : null,
+    formatCompanyPhones(company) ? `Mob-${formatCompanyPhones(company)}` : null,
     company.gstin ? `GSTIN: ${company.gstin}` : null,
   ].filter((part): part is string => Boolean(part));
   if (contactParts.length > 0) {

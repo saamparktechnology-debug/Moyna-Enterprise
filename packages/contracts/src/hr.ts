@@ -326,12 +326,20 @@ const orderOfPunch = (
 };
 
 /** A manager adds a punch for someone, with the reason. Leave the punch out empty for a punch that is still open. */
+const OptionalPunchReasonSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .nullable()
+  .optional()
+  .transform((v) => (v && v.length > 0 ? v : null));
+
 export const CreatePunchRequestSchema = z
   .object({
     staffId: z.uuid('Choose the person'),
     punchedInAt: InstantSchema,
     punchedOutAt: InstantSchema.nullable().default(null),
-    reason: ReasonSchema,
+    reason: OptionalPunchReasonSchema,
   })
   .superRefine(orderOfPunch);
 export type CreatePunchRequest = z.input<typeof CreatePunchRequestSchema>;
@@ -341,7 +349,7 @@ export const UpdatePunchRequestSchema = z
   .object({
     punchedInAt: InstantSchema.optional(),
     punchedOutAt: InstantSchema.nullable().optional(),
-    reason: ReasonSchema,
+    reason: OptionalPunchReasonSchema,
     rowVersion: z.number().int().min(1),
   })
   .refine((value) => value.punchedInAt !== undefined || value.punchedOutAt !== undefined, {

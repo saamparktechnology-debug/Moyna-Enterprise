@@ -25,6 +25,7 @@ export async function loadCompanyProfile(
     proprietor: read('company.proprietor'),
     address: read('company.address'),
     phone: read('company.phone'),
+    secondaryPhone: read('company.secondary_phone'),
     gstin: read('company.gstin'),
     tagline: read('company.tagline'),
     terms: read('company.invoice_terms') ?? DEFAULT_INVOICE_TERMS,

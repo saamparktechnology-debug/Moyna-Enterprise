@@ -150,6 +150,17 @@ export const SETTING_DEFINITIONS = [
       .regex(/^[0-9+\-\s()]{7,20}$/, 'Enter a phone number'),
   },
   {
+    key: 'company.secondary_phone',
+    group: 'company',
+    label: 'Secondary phone',
+    description: 'An optional alternate phone number.',
+    type: 'text',
+    schema: z
+      .string()
+      .trim()
+      .regex(/^[0-9+\-\s()]{7,20}$/, 'Enter a phone number'),
+  },
+  {
     key: 'company.email',
     group: 'company',
     label: 'Company email',

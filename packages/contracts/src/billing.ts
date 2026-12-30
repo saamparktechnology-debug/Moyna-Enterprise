@@ -87,6 +87,7 @@ export const DocumentCompanySchema = z.object({
   proprietor: z.string().nullable(),
   address: z.string().nullable(),
   phone: z.string().nullable(),
+  secondaryPhone: z.string().nullable().optional(),
   gstin: z.string().nullable(),
   tagline: z.string().nullable(),
   /** The line printed at the foot of an invoice, such as "Goods once sold will not take back." */
@@ -95,6 +96,16 @@ export const DocumentCompanySchema = z.object({
   logoDataUrl: z.string().nullable().optional(),
 });
 export type DocumentCompany = z.infer<typeof DocumentCompanySchema>;
+
+/** Joins primary and secondary company mobile numbers as `primary/secondary`, or returns whichever is set. */
+export function formatCompanyPhones(
+  company: Pick<DocumentCompany, 'phone' | 'secondaryPhone'>,
+): string | null {
+  const parts = [company.phone, company.secondaryPhone]
+    .map((v) => v?.trim() ?? '')
+    .filter((v) => v !== '');
+  return parts.length > 0 ? parts.join('/') : null;
+}
 
 export const INVOICE_COMMISSION_TYPES = ['NONE', 'FIXED', 'GIFT'] as const;
 export const InvoiceCommissionTypeSchema = z.enum(INVOICE_COMMISSION_TYPES);

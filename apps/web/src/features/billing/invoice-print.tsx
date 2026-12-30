@@ -1,5 +1,5 @@
 //apps/web/src/features/billing/invoice-print.tsx
-import { DEFAULT_COMPANY_LOGO, type Invoice } from '@erp/contracts';
+import { DEFAULT_COMPANY_LOGO, formatCompanyPhones, type Invoice } from '@erp/contracts';
 
 /** Real product photos from the assets folder, printed faintly (70% visibility) above the signatures. */
 const PRODUCT_PHOTOS = Object.values(
@@ -32,7 +32,7 @@ export function PrintLetterhead({ invoice }: { invoice: Invoice }) {
         <span className="text-destructive">
           {invoice.type === 'GST' ? 'GST INVOICE' : 'INVOICE'}
         </span>
-        {company.phone ? <span>Mob-{company.phone}</span> : <span />}
+        {formatCompanyPhones(company) ? <span>Mob-{formatCompanyPhones(company)}</span> : <span />}
       </div>
       <p className="font-serif text-4xl font-bold uppercase tracking-wide">{company.name}</p>
       {company.proprietor ? <p className="font-bold">Prop-{company.proprietor}</p> : null}

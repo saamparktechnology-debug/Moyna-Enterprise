@@ -75,7 +75,7 @@ function PunchDialog({
           staffId,
           punchedInAt: punchedIn ? localToIso(punchedIn) : '',
           punchedOutAt: punchedOut ? localToIso(punchedOut) : null,
-          reason: reason.trim(),
+          reason: reason.trim() || null,
         };
         const checked = CreatePunchRequestSchema.safeParse(values);
         if (!checked.success) {
@@ -93,7 +93,7 @@ function PunchDialog({
       const values = {
         punchedInAt: localToIso(punchedIn),
         punchedOutAt: punchedOut ? localToIso(punchedOut) : null,
-        reason: reason.trim(),
+        reason: reason.trim() || null,
         rowVersion: target.punch.rowVersion,
       };
       const checked = UpdatePunchRequestSchema.safeParse(values);
@@ -183,7 +183,11 @@ function PunchDialog({
           </>
         ) : null}
         <div className="sm:col-span-2">
-          <FormField label="Reason" error={errors['reason']} hint="Kept with the change">
+          <FormField
+            label={target.kind === 'remove' ? 'Reason' : 'Reason (optional)'}
+            error={errors['reason']}
+            hint={target.kind === 'remove' ? 'Kept with the change' : 'Optional — kept with the change'}
+          >
             {(props) => (
               <Input
                 {...props}
