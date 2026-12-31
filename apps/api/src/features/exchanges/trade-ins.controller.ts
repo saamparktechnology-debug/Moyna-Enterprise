@@ -78,4 +78,16 @@ export class TradeInsController {
   ): Promise<TradeIn> {
     return this.tradeIns.reject(auth, id, body);
   }
+
+  @RequirePermission('exchanges.approve')
+  @Post(':id/payout')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: toOpenApiSchema(TradeInSchema) })
+  recordPayout(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+  ): Promise<TradeIn> {
+    return this.tradeIns.recordPayout(auth, id, body);
+  }
 }

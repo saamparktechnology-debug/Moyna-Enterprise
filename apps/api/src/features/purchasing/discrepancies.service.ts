@@ -2,12 +2,18 @@
 import { DISCREPANCY_SORT_FIELDS } from '@erp/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  ALLOWED_POST_RECEIPT_RESOLUTIONS,
   ALLOWED_RESOLUTIONS,
   ALLOWED_TRANSFER_RESOLUTIONS,
   DiscrepancyListQuerySchema,
   ResolveDiscrepancyRequestSchema,
 } from '@erp/contracts';
-import type { Discrepancy, DiscrepancyListResponse } from '@erp/contracts';
+import type {
+  Discrepancy,
+  DiscrepancyListResponse,
+  DiscrepancyResolutionName,
+  ReceivedSerial,
+} from '@erp/contracts';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service.js';
 import {
@@ -15,6 +21,7 @@ import {
   ConflictError,
   InvalidStateError,
   NotFoundError,
+  ValidationFailedError,
 } from '../../common/errors/domain-errors.js';
 import { OutboxService } from '../../common/outbox/outbox.service.js';
 import { buildPage, toOrderBy, toSkipTake } from '../../common/pagination/pagination.js';
@@ -27,6 +34,7 @@ import { refreshPoStatus } from './purchasing-queries.js';
 
 const INCLUDE = {
   branch: true,
+  actualItem: true,
   receiptLine: {
     include: {
       item: true,
@@ -37,6 +45,15 @@ const INCLUDE = {
   transferLine: { include: { item: true, transfer: true } },
 } satisfies Prisma.DiscrepancyInclude;
 type Row = Prisma.DiscrepancyGetPayload<{ include: typeof INCLUDE }>;
+
+const asDate = (value: string | undefined): Date | null =>
+  value ? new Date(`${value}T00:00:00.000Z`) : null;
+
+const allowedFor = (row: Pick<Row, 'transferLine' | 'isPostReceipt' | 'type'>) => {
+  if (row.transferLine) return ALLOWED_TRANSFER_RESOLUTIONS[row.type];
+  if (row.isPostReceipt) return ALLOWED_POST_RECEIPT_RESOLUTIONS[row.type];
+  return ALLOWED_RESOLUTIONS[row.type];
+};
 
 const toDto = (row: Row): Discrepancy => {
   const item = row.receiptLine?.item ?? row.transferLine?.item ?? null;
@@ -54,17 +71,22 @@ const toDto = (row: Row): Discrepancy => {
     itemName: item?.name ?? null,
     documentNo: row.receiptLine?.receipt.grnNo ?? row.transferLine?.transfer.transferNo ?? null,
     supplierName: row.receiptLine?.receipt.po?.supplier.name ?? null,
-    allowedResolutions:
-      row.status === 'OPEN'
-        ? [...(row.transferLine ? ALLOWED_TRANSFER_RESOLUTIONS : ALLOWED_RESOLUTIONS)[row.type]]
-        : [],
+    allowedResolutions: row.status === 'OPEN' ? [...allowedFor(row)] : [],
+    isPostReceipt: row.isPostReceipt,
+    isSerialized: item?.isSerialized ?? false,
+    note: row.note,
+    replacementNote: row.replacementNote,
+    actualItemId: row.actualItem?.id ?? null,
+    actualItemCode: row.actualItem?.itemCode ?? null,
+    actualItemName: row.actualItem?.name ?? null,
     rowVersion: row.rowVersion,
     createdAt: row.createdAt.toISOString(),
   };
 };
 
 /**
- * The workflow that settles anything that arrived wrong: goods received from suppliers, and goods received by transfer.
+ * The workflow that settles anything that arrived wrong: goods received from suppliers,
+ * post-receipt discrepancies discovered after quick/blind unloads, and transfer discrepancies.
  */
 @Injectable()
 export class DiscrepanciesService {
@@ -115,8 +137,7 @@ export class DiscrepanciesService {
         throw new ConflictError(
           'This discrepancy was changed by someone else. Reload it and try again',
         );
-      const allowed = current.transferLine ? ALLOWED_TRANSFER_RESOLUTIONS : ALLOWED_RESOLUTIONS;
-      if (!(allowed[current.type] as readonly string[]).includes(input.resolution))
+      if (!(allowedFor(current) as readonly string[]).includes(input.resolution))
         throw new BusinessRuleError(
           `A ${current.type.toLowerCase().replace('_', ' ')} discrepancy cannot be settled by ${input.resolution.toLowerCase().replace('_', ' ')}`,
           [{ field: 'resolution', message: 'Choose one of the allowed decisions' }],
@@ -125,13 +146,25 @@ export class DiscrepanciesService {
       const item = line?.item ?? current.transferLine?.item;
       if (!item) throw new BusinessRuleError('This discrepancy has no goods to settle');
 
-      await this.applyStock(tx, auth, current, item, line, input.resolution, input.note);
+      await this.applyStock(
+        tx,
+        auth,
+        current,
+        item,
+        line,
+        input.resolution,
+        input.note,
+        input.replacementSerials,
+      );
       await tx.discrepancy.update({
         where: { id },
         data: {
           status: 'RESOLVED',
           resolution: input.resolution,
           resolvedAt: new Date(),
+          ...(input.resolution === 'REPLACEMENT_RECEIVED'
+            ? { replacementNote: input.note?.trim() || null }
+            : {}),
           updatedBy: auth.userId,
         },
       });
@@ -146,6 +179,7 @@ export class DiscrepanciesService {
           status: 'RESOLVED',
           type: current.type,
           qty: current.qty,
+          isPostReceipt: current.isPostReceipt,
           resolution: input.resolution,
           note: input.note ?? null,
         },
@@ -159,40 +193,136 @@ export class DiscrepanciesService {
     });
   }
 
-  /** What each decision does to the quarantined stock. A short delivery has no stock, so a claim or write-off only closes it. */
+  /** What each decision does to stock and supplier accounting. */
   private async applyStock(
     tx: TxClient,
     auth: AuthContext,
     discrepancy: Row,
-    item: { id: string; isSerialized: boolean },
+    item: { id: string; itemCode: string; isSerialized: boolean },
     line: Row['receiptLine'],
-    resolution: 'ACCEPT' | 'RETURN' | 'CLAIM' | 'WRITE_OFF',
+    resolution: DiscrepancyResolutionName,
     note: string | undefined,
+    replacementSerials: ReceivedSerial[] | undefined,
   ): Promise<void> {
+    const base = { branchId: discrepancy.branchId, itemId: item.id };
+
+    // 1. Replacement received from supplier (no duplicate supplier billing; original PO already charged once).
+    if (resolution === 'REPLACEMENT_RECEIVED') {
+      if (discrepancy.type !== 'SHORT') {
+        // Clear the quarantined wrong/damaged units handed back to the supplier.
+        const qParts = await this.quarantinedParts(tx, discrepancy, item);
+        for (const part of qParts) {
+          if (part.serialUnitId)
+            await this.posting.moveSerialUnit(tx, {
+              unitId: part.serialUnitId,
+              branchId: base.branchId,
+              from: ['QUARANTINE'],
+              to: 'RETURNED',
+            });
+          await this.posting.post(tx, {
+            ...base,
+            ...(part.serialUnitId ? { serialUnitId: part.serialUnitId } : {}),
+            state: 'QUARANTINE',
+            qtyDelta: -part.qty,
+            movementType: 'PURCHASE_RETURN',
+            sourceDocType: 'DISCREPANCY',
+            sourceDocId: discrepancy.id,
+          });
+        }
+      }
+      // Receive the replacement units directly into AVAILABLE stock.
+      if (!item.isSerialized) {
+        await this.posting.post(tx, {
+          ...base,
+          state: 'AVAILABLE',
+          qtyDelta: discrepancy.qty,
+          movementType: 'PURCHASE_RECEIPT',
+          sourceDocType: 'DISCREPANCY',
+          sourceDocId: discrepancy.id,
+        });
+        return;
+      }
+      if (!replacementSerials || replacementSerials.length !== discrepancy.qty)
+        throw new ValidationFailedError('Replacement serial numbers are required', [
+          {
+            field: 'replacementSerials',
+            message: `Enter ${discrepancy.qty} replacement serial number(s) for ${item.itemCode}`,
+          },
+        ]);
+      const seen = new Set<string>();
+      for (const serial of replacementSerials) {
+        if (seen.has(serial.serialNo))
+          throw new ValidationFailedError('Duplicate replacement serial number', [
+            { field: 'replacementSerials', message: `${serial.serialNo} appears twice` },
+          ]);
+        seen.add(serial.serialNo);
+        const unitId = await this.posting.createSerialUnit(tx, {
+          ...base,
+          serialNo: serial.serialNo,
+          chassisNo: serial.chassisNo,
+          state: 'AVAILABLE',
+        });
+        await this.posting.post(tx, {
+          ...base,
+          serialUnitId: unitId,
+          state: 'AVAILABLE',
+          qtyDelta: 1,
+          movementType: 'PURCHASE_RECEIPT',
+          sourceDocType: 'DISCREPANCY',
+          sourceDocId: discrepancy.id,
+        });
+        if (serial.manufacturedOn || serial.expiryOn || serial.warrantyMonths !== undefined) {
+          await tx.battery.create({
+            data: {
+              serialUnitId: unitId,
+              manufacturedOn: asDate(serial.manufacturedOn),
+              expiryOn: asDate(serial.expiryOn),
+              warrantyMonths: serial.warrantyMonths ?? null,
+              warrantyEnd: null,
+            },
+          });
+        }
+      }
+      return;
+    }
+
+    // 2. SHORT discrepancy settled via RETURN (supplier credit on post-receipt shortage), CLAIM, or WRITE_OFF.
     if (discrepancy.type === 'SHORT') {
-      // Goods that never arrived by transfer are still held "in transit" at the receiving branch until they are written off.
+      if (resolution === 'RETURN' && discrepancy.isPostReceipt) {
+        if (!line?.receipt.po)
+          throw new BusinessRuleError(
+            'This receipt has no purchase order, so no supplier credit can be raised',
+          );
+        const unitCost = line.poLine?.unitCost ?? new Prisma.Decimal(0);
+        // Ghost stock was already deducted from AVAILABLE when the shortage was reported;
+        // creating the PurchaseReturn credits the supplier balance at the PO unit cost.
+        await this.returns.createRecord(tx, auth, {
+          branchId: base.branchId,
+          supplierId: line.receipt.po.supplierId,
+          poId: line.receipt.po.id,
+          discrepancyId: discrepancy.id,
+          reason:
+            note?.trim() ||
+            discrepancy.note ||
+            'Supplier credit for post-receipt shortage',
+          lines: [
+            {
+              poLineId: line.poLineId,
+              itemId: item.id,
+              serialUnitId: null,
+              qty: discrepancy.qty,
+              unitCost,
+            },
+          ],
+        });
+        return;
+      }
+      // Goods that never arrived by transfer are still held "in transit" at the receiving branch until written off.
       if (discrepancy.transferLine) await this.writeOffInTransit(tx, discrepancy, item);
       return;
     }
-    const base = { branchId: discrepancy.branchId, itemId: item.id };
-    const unitIds = item.isSerialized
-      ? (
-          await tx.stockLedger.findMany({
-            where: {
-              sourceDocType: 'DISCREPANCY',
-              sourceDocId: discrepancy.id,
-              serialUnitId: { not: null },
-            },
-            select: { serialUnitId: true },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          })
-        ).flatMap((row) => (row.serialUnitId ? [row.serialUnitId] : []))
-      : [];
-    const parts: { serialUnitId: string | null; qty: number }[] = item.isSerialized
-      ? unitIds.map((serialUnitId) => ({ serialUnitId, qty: 1 }))
-      : [{ serialUnitId: null, qty: discrepancy.qty }];
-    if (item.isSerialized && unitIds.length !== discrepancy.qty)
-      throw new BusinessRuleError('The serial units of this discrepancy cannot be found');
+
+    const parts = await this.quarantinedParts(tx, discrepancy, item);
 
     if (resolution === 'ACCEPT') {
       for (const part of parts) {
@@ -228,6 +358,10 @@ export class DiscrepanciesService {
         throw new BusinessRuleError(
           'This receipt has no purchase order, so there is no supplier to return to',
         );
+      // Post-receipt discrepancies were already charged via qtyAccepted, so returning them credits the PO unit cost.
+      const unitCost = discrepancy.isPostReceipt
+        ? (line.poLine?.unitCost ?? new Prisma.Decimal(0))
+        : new Prisma.Decimal(0);
       const created = await this.returns.createRecord(tx, auth, {
         branchId: base.branchId,
         supplierId: po.supplierId,
@@ -235,13 +369,14 @@ export class DiscrepanciesService {
         discrepancyId: discrepancy.id,
         reason:
           note?.trim() ||
+          discrepancy.note ||
           `Returned after a ${discrepancy.type.toLowerCase().replace('_', ' ')} discrepancy`,
         lines: parts.map((part) => ({
           poLineId: line.poLineId,
           itemId: item.id,
           serialUnitId: part.serialUnitId,
           qty: part.qty,
-          unitCost: new Prisma.Decimal(0),
+          unitCost,
         })),
       });
       for (const part of parts)
@@ -274,6 +409,30 @@ export class DiscrepanciesService {
         ...(part.serialUnitId ? { serialUnitId: part.serialUnitId } : {}),
       });
     }
+  }
+
+  private async quarantinedParts(
+    tx: TxClient,
+    discrepancy: Row,
+    item: { id: string; isSerialized: boolean },
+  ): Promise<{ serialUnitId: string | null; qty: number }[]> {
+    if (!item.isSerialized) return [{ serialUnitId: null, qty: discrepancy.qty }];
+    const unitIds = (
+      await tx.stockLedger.findMany({
+        where: {
+          sourceDocType: 'DISCREPANCY',
+          sourceDocId: discrepancy.id,
+          state: 'QUARANTINE',
+          qtyDelta: { gt: 0 },
+          serialUnitId: { not: null },
+        },
+        select: { serialUnitId: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      })
+    ).flatMap((row) => (row.serialUnitId ? [row.serialUnitId] : []));
+    if (unitIds.length !== discrepancy.qty)
+      throw new BusinessRuleError('The serial units of this discrepancy cannot be found');
+    return unitIds.map((serialUnitId) => ({ serialUnitId, qty: 1 }));
   }
 
   private async writeOffInTransit(

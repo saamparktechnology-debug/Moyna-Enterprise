@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -61,5 +62,41 @@ export class AssemblyController {
     @Body() body: unknown,
   ): Promise<Assembly> {
     return this.assembly.reverse(auth, id, body);
+  }
+
+  @RequirePermission('manufacturing.manage')
+  @Post(':id/approve')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: toOpenApiSchema(AssemblySchema) })
+  approve(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+  ): Promise<Assembly> {
+    return this.assembly.approve(auth, id, body);
+  }
+
+  @RequirePermission('manufacturing.manage')
+  @Post(':id/reject')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: toOpenApiSchema(AssemblySchema) })
+  reject(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: unknown,
+  ): Promise<Assembly> {
+    return this.assembly.reject(auth, id, body);
+  }
+
+  @RequirePermission('manufacturing.manage')
+  @Patch(':id/missing-items/:missingItemId')
+  @ApiOkResponse({ schema: toOpenApiSchema(AssemblySchema) })
+  updateMissingItemStatus(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('missingItemId', new ParseUUIDPipe()) missingItemId: string,
+    @Body() body: unknown,
+  ): Promise<Assembly> {
+    return this.assembly.updateMissingItemStatus(auth, id, missingItemId, body);
   }
 }

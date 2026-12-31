@@ -51,12 +51,12 @@ export async function lineProgress(
     SELECT pl.id AS po_line_id,
       COALESCE((SELECT SUM(rl.qty_accepted) FROM receipt_lines rl WHERE rl.po_line_id = pl.id), 0)::int AS at_receipt,
       COALESCE((SELECT SUM(d.qty) FROM discrepancies d JOIN receipt_lines rl ON rl.id = d.receipt_line_id
-                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED' AND d.resolution = 'ACCEPT'), 0)::int AS later,
+                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED' AND d.is_post_receipt = false AND d.resolution = 'ACCEPT'), 0)::int AS later,
       COALESCE((SELECT SUM(d.qty) FROM discrepancies d JOIN receipt_lines rl ON rl.id = d.receipt_line_id
-                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED' AND d.resolution = 'WRITE_OFF'
+                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED' AND d.is_post_receipt = false AND d.resolution = 'WRITE_OFF'
                   AND d.type IN ('DAMAGED', 'SHORT')), 0)::int AS written_off,
       COALESCE((SELECT SUM(d.qty) FROM discrepancies d JOIN receipt_lines rl ON rl.id = d.receipt_line_id
-                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED' AND d.resolution = 'WRITE_OFF'
+                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED' AND d.is_post_receipt = false AND d.resolution = 'WRITE_OFF'
                   AND d.type = 'DAMAGED'), 0)::int AS written_off_damaged
     FROM po_lines pl WHERE pl.po_id = ANY(${[...poIds]}::uuid[])`;
   for (const row of rows)
@@ -108,7 +108,7 @@ export async function supplierBalance(
     SELECT COALESCE(SUM(pl.unit_cost * (
       COALESCE((SELECT SUM(rl.qty_accepted) FROM receipt_lines rl WHERE rl.po_line_id = pl.id), 0) +
       COALESCE((SELECT SUM(d.qty) FROM discrepancies d JOIN receipt_lines rl ON rl.id = d.receipt_line_id
-                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED'
+                WHERE rl.po_line_id = pl.id AND d.status = 'RESOLVED' AND d.is_post_receipt = false
                   AND (d.resolution = 'ACCEPT' OR (d.resolution = 'WRITE_OFF' AND d.type = 'DAMAGED'))), 0))), 0)::text AS total
     FROM po_lines pl JOIN purchase_orders po ON po.id = pl.po_id
     WHERE po.supplier_id = ${supplierId}::uuid`;
@@ -168,7 +168,7 @@ export async function supplierLedger(
       JOIN po_lines pl ON pl.id = rl.po_line_id
       JOIN purchase_orders po ON po.id = pl.po_id
       JOIN branches b ON b.id = d.branch_id
-      WHERE po.supplier_id = ${supplierId}::uuid AND d.status = 'RESOLVED'
+      WHERE po.supplier_id = ${supplierId}::uuid AND d.status = 'RESOLVED' AND d.is_post_receipt = false
         AND (d.resolution = 'ACCEPT' OR (d.resolution = 'WRITE_OFF' AND d.type = 'DAMAGED'))
       UNION ALL
       SELECT pr.created_at, 'RETURN', pr.return_no, b.code, 'Returned to the supplier',

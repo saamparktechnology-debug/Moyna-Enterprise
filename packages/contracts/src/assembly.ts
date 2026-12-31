@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DateOnlySchema } from './battery-dates.js';
 import { MoneyAmountSchema } from './billing.js';
 import { GstRateValueSchema, HsnCodeValueSchema, ItemCodeSchema, ItemNameSchema } from './items.js';
 import { PaginationQuerySchema, paginatedSchema } from './pagination.js';
@@ -10,6 +11,55 @@ const SerialTextSchema = z
   .max(60, 'Use at most 60 characters');
 
 /** One part taken from stock. A part tracked by serial number is chosen unit by unit; any other by its quantity. */
+
+export const ASSEMBLY_APPROVAL_STATUSES = ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'] as const;
+export const AssemblyApprovalStatusSchema = z.enum(ASSEMBLY_APPROVAL_STATUSES);
+export type AssemblyApprovalStatus = z.infer<typeof AssemblyApprovalStatusSchema>;
+
+export const ASSEMBLY_MISSING_STATUSES = ['MISSING', 'ORDERED', 'RECEIVED'] as const;
+export const AssemblyMissingStatusSchema = z.enum(ASSEMBLY_MISSING_STATUSES);
+export type AssemblyMissingStatus = z.infer<typeof AssemblyMissingStatusSchema>;
+
+export const AssemblyLabourInputSchema = z.object({
+  staffId: z.uuid().nullable().optional(),
+  workerName: z.string().trim().min(1, 'Enter worker name').max(120),
+  role: z.string().trim().max(80).nullable().optional(),
+  minutesWorked: z.number().int().min(1).max(100_000).nullable().optional(),
+  wageAmount: MoneyAmountSchema.nullable().optional(),
+});
+export type AssemblyLabourInput = z.input<typeof AssemblyLabourInputSchema>;
+
+export const AssemblyOutsidePartInputSchema = z.object({
+  name: z.string().trim().min(1, 'Enter part name').max(160),
+  qty: z.number().positive('Must be > 0').max(100_000),
+  unit: z.string().trim().max(20).nullable().optional(),
+  unitCost: MoneyAmountSchema.nullable().optional(),
+  vendor: z.string().trim().max(120).nullable().optional(),
+  note: z.string().trim().max(300).nullable().optional(),
+});
+export type AssemblyOutsidePartInput = z.input<typeof AssemblyOutsidePartInputSchema>;
+
+export const AssemblyMissingItemInputSchema = z.object({
+  itemId: z.uuid().nullable().optional(),
+  name: z.string().trim().min(1, 'Enter missing item name').max(160),
+  qty: z.number().int().min(1, 'At least 1').max(100_000),
+  status: AssemblyMissingStatusSchema.default('MISSING'),
+  note: z.string().trim().max(300).nullable().optional(),
+});
+export type AssemblyMissingItemInput = z.input<typeof AssemblyMissingItemInputSchema>;
+
+export const ApproveAssemblyRequestSchema = z.object({
+  rowVersion: z.number().int().min(1),
+});
+export const RejectAssemblyRequestSchema = z.object({
+  reason: z.string().trim().min(3, 'Enter a reason').max(300),
+  rowVersion: z.number().int().min(1),
+});
+export const UpdateAssemblyMissingStatusSchema = z.object({
+  status: AssemblyMissingStatusSchema,
+  note: z.string().trim().max(300).nullable().optional(),
+});
+
 export const AssemblyPartInputSchema = z
   .object({
     itemId: z.uuid('Choose the part'),
@@ -88,6 +138,13 @@ export const CreateAssemblyRequestSchema = z
       .min(1, 'Add at least one part')
       .max(100, 'Too many parts'),
     note: z.string().trim().min(1).max(300, 'Use at most 300 characters').optional(),
+    color: z.string().trim().max(60).nullable().optional(),
+    assembledOn: DateOnlySchema.nullable().optional(),
+    timeTakenMinutes: z.number().int().min(1).max(100_000).nullable().optional(),
+    requestApproval: z.boolean().optional(),
+    labours: z.array(AssemblyLabourInputSchema).max(50).optional(),
+    outsideParts: z.array(AssemblyOutsidePartInputSchema).max(100).optional(),
+    missingItems: z.array(AssemblyMissingItemInputSchema).max(100).optional(),
   })
   .superRefine((value, context) => {
     if ((value.finishedItemId === undefined) === (value.newItem === undefined))
@@ -130,6 +187,50 @@ export const AssemblySchema = z.object({
   qty: z.number().int(),
   sellingPrice: z.string(),
   note: z.string().nullable(),
+  color: z.string().nullable().optional(),
+  assembledOn: z.string().nullable().optional(),
+  timeTakenMinutes: z.number().int().nullable().optional(),
+  approvalStatus: AssemblyApprovalStatusSchema.default('APPROVED'),
+  approvedByName: z.string().nullable().optional(),
+  approvedAt: z.string().nullable().optional(),
+  rejectionReason: z.string().nullable().optional(),
+  labours: z
+    .array(
+      z.object({
+        id: z.string(),
+        staffId: z.string().nullable(),
+        workerName: z.string(),
+        role: z.string().nullable(),
+        minutesWorked: z.number().int().nullable(),
+        wageAmount: z.string().nullable(),
+      }),
+    )
+    .optional(),
+  outsideParts: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        qty: z.string(),
+        unit: z.string().nullable(),
+        unitCost: z.string().nullable(),
+        vendor: z.string().nullable(),
+        note: z.string().nullable(),
+      }),
+    )
+    .optional(),
+  missingItems: z
+    .array(
+      z.object({
+        id: z.string(),
+        itemId: z.string().nullable(),
+        name: z.string(),
+        qty: z.number().int(),
+        status: AssemblyMissingStatusSchema,
+        note: z.string().nullable(),
+      }),
+    )
+    .optional(),
   createdByName: z.string().nullable(),
   createdAt: z.string(),
   /** What the parts cost, from the items' purchase prices as they were. The real prices for a Super Admin, the shown prices for everyone else. `null` when a part has no purchase price. */

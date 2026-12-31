@@ -30,6 +30,7 @@ import type {
   PurchaseReturnListResponse,
   ReceiveGoodsRequest,
   RecordSupplierPaymentRequest,
+  ReportPostReceiptDiscrepancyRequest,
   ResolveDiscrepancyRequest,
   Supplier,
   SupplierDetail,
@@ -123,6 +124,13 @@ export const listReceipts = (params: PageParams): Promise<GoodsReceiptListRespon
   );
 export const getReceipt = (id: string): Promise<GoodsReceipt> =>
   api.get(`/goods-receipts/${id}`, GoodsReceiptSchema);
+export const verifyReceipt = (id: string): Promise<GoodsReceipt> =>
+  api.post(`/goods-receipts/${id}/verify`, {}, GoodsReceiptSchema);
+export const reportPostReceiptDiscrepancy = (
+  id: string,
+  values: ReportPostReceiptDiscrepancyRequest,
+): Promise<Discrepancy> =>
+  api.post(`/goods-receipts/${id}/discrepancies`, values, DiscrepancySchema);
 
 export interface DiscrepancyParams extends PageParams {
   status: string;

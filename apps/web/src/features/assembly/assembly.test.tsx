@@ -44,6 +44,7 @@ const assembly = (over: Partial<Assembly> = {}): Assembly => ({
   qty: 1,
   sellingPrice: '150000.00',
   note: null,
+  approvalStatus: 'APPROVED',
   createdByName: 'Meena',
   costTotal: '31000.00',
   profit: '119000.00',

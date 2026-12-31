@@ -1,8 +1,13 @@
 //apps/api/src/features/purchasing/goods-receipts.service.ts
 import { GOODS_RECEIPT_SORT_FIELDS } from '@erp/contracts';
 import { Inject, Injectable } from '@nestjs/common';
-import { GoodsReceiptListQuerySchema, ReceiveGoodsRequestSchema } from '@erp/contracts';
-import type { GoodsReceipt, GoodsReceiptListResponse } from '@erp/contracts';
+import {
+  ALLOWED_POST_RECEIPT_RESOLUTIONS,
+  GoodsReceiptListQuerySchema,
+  ReceiveGoodsRequestSchema,
+  ReportPostReceiptDiscrepancyRequestSchema,
+} from '@erp/contracts';
+import type { Discrepancy, GoodsReceipt, GoodsReceiptListResponse } from '@erp/contracts';
 import type { DiscrepancyType, StockState } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../../common/audit/audit.service.js';
@@ -24,6 +29,7 @@ import { lineProgress, refreshPoStatus, remainingOf } from './purchasing-queries
 const RECEIPT_INCLUDE = {
   branch: true,
   receivedByUser: true,
+  verifiedByUser: true,
   po: { include: { supplier: true } },
   receiptLines: {
     include: { item: true, discrepancies: { orderBy: [{ type: 'asc' }, { id: 'asc' }] } },
@@ -53,12 +59,16 @@ const toDto = (row: ReceiptRow): GoodsReceipt => ({
   receivedByName: row.receivedByUser.fullName,
   deliveryNoteNo: row.deliveryNoteNo,
   note: row.note,
+  needsVerification: row.needsVerification,
+  verifiedAt: row.verifiedAt?.toISOString() ?? null,
+  verifiedByName: row.verifiedByUser?.fullName ?? null,
   lines: row.receiptLines.map((line) => ({
     id: line.id,
     poLineId: line.poLineId,
     itemId: line.itemId,
     itemCode: line.item.itemCode,
     itemName: line.item.name,
+    isSerialized: line.item.isSerialized,
     qtyReceived: line.qtyReceived,
     qtyAccepted: line.qtyAccepted,
     discrepancies: line.discrepancies.map((d) => ({
@@ -126,6 +136,215 @@ export class GoodsReceiptsService {
     return this.transactions.run((tx) => this.load(tx, id));
   }
 
+  /** Marks a quick-unloaded goods receipt as physically counted and verified. */
+  async verify(auth: AuthContext, id: string): Promise<GoodsReceipt> {
+    return this.transactions.run(async (tx) => {
+      const locked = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM goods_receipts WHERE id = ${id}::uuid FOR UPDATE`;
+      if (locked.length === 0) throw new NotFoundError('Goods receipt', id);
+      const current = await tx.goodsReceipt.findUniqueOrThrow({ where: { id } });
+      if (current.verifiedAt) return this.load(tx, id);
+      const verifiedAt = new Date();
+      await tx.goodsReceipt.update({
+        where: { id },
+        data: { verifiedAt, verifiedBy: auth.userId, updatedBy: auth.userId },
+      });
+      await this.audit.record(tx, {
+        action: 'GOODS_RECEIPT_VERIFIED',
+        entityType: 'GoodsReceipt',
+        entityId: id,
+        branchId: current.branchId,
+        newValue: { grnNo: current.grnNo, verifiedAt: verifiedAt.toISOString() },
+      });
+      await this.outbox.enqueue(tx, {
+        eventType: 'purchasing.goods_receipt.verified',
+        payload: { receiptId: id, grnNo: current.grnNo },
+        branchId: current.branchId,
+      });
+      return this.load(tx, id);
+    });
+  }
+
+  /**
+   * Reports a shortage, wrong item, or damaged item discovered AFTER a quick/blind receipt.
+   * Immediately adjusts AVAILABLE stock so ghost or wrong stock cannot be sold, and opens
+   * an actionable discrepancy that can be settled via supplier replacement or supplier credit.
+   */
+  async reportPostReceiptDiscrepancy(
+    auth: AuthContext,
+    receiptId: string,
+    body: unknown,
+  ): Promise<Discrepancy> {
+    const input = ReportPostReceiptDiscrepancyRequestSchema.parse(body);
+    return this.transactions.run(async (tx) => {
+      const locked = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM goods_receipts WHERE id = ${receiptId}::uuid FOR UPDATE`;
+      if (locked.length === 0) throw new NotFoundError('Goods receipt', receiptId);
+
+      const receipt = await tx.goodsReceipt.findUniqueOrThrow({
+        where: { id: receiptId },
+        include: { branch: true, po: { include: { supplier: true } } },
+      });
+      const line = await tx.receiptLine.findFirst({
+        where: { id: input.receiptLineId, receiptId },
+        include: {
+          item: true,
+          discrepancies: { where: { isPostReceipt: true } },
+        },
+      });
+      if (!line) throw new NotFoundError('Receipt line', input.receiptLineId);
+      if (line.qtyAccepted <= 0)
+        throw new BusinessRuleError('This receipt line has no accepted stock to report against');
+
+      const alreadyReported = line.discrepancies.reduce((sum, d) => sum + d.qty, 0);
+      const maxReportable = line.qtyAccepted - alreadyReported;
+      if (input.qty > maxReportable)
+        throw new BusinessRuleError(
+          `Only ${maxReportable} accepted unit(s) remain reportable on this receipt line`,
+          [{ field: 'qty', message: `Enter at most ${maxReportable}` }],
+        );
+
+      const item = line.item;
+      if (item.isSerialized && (!input.serialUnitIds || input.serialUnitIds.length !== input.qty))
+        throw new ValidationFailedError('Serial units are required for this item', [
+          {
+            field: 'serialUnitIds',
+            message: `${item.itemCode} is tracked by serial number: select ${input.qty} unit(s)`,
+          },
+        ]);
+      if (!item.isSerialized && input.serialUnitIds && input.serialUnitIds.length > 0)
+        throw new ValidationFailedError('This item is not tracked by serial number', [
+          { field: 'serialUnitIds', message: `${item.itemCode} has no serial numbers` },
+        ]);
+
+      let actualItem: { id: string; itemCode: string; name: string } | null = null;
+      if (input.actualItemId) {
+        actualItem = await tx.item.findUnique({
+          where: { id: input.actualItemId },
+          select: { id: true, itemCode: true, name: true },
+        });
+        if (!actualItem)
+          throw new ValidationFailedError('The actual item does not exist', [
+            { field: 'actualItemId', message: 'Choose an existing item' },
+          ]);
+      }
+
+      const discrepancy = await tx.discrepancy.create({
+        data: {
+          branchId: receipt.branchId,
+          receiptLineId: line.id,
+          type: input.type,
+          qty: input.qty,
+          isPostReceipt: true,
+          note: input.note.trim(),
+          actualItemId: actualItem?.id ?? null,
+          createdBy: auth.userId,
+          updatedBy: auth.userId,
+        },
+      });
+
+      const base = { branchId: receipt.branchId, itemId: item.id };
+      const parts: { serialUnitId: string | null; qty: number }[] = item.isSerialized
+        ? (input.serialUnitIds ?? []).map((serialUnitId) => ({ serialUnitId, qty: 1 }))
+        : [{ serialUnitId: null, qty: input.qty }];
+
+      if (input.type === 'SHORT') {
+        // Remove ghost stock from AVAILABLE immediately so it cannot be billed.
+        for (const part of parts) {
+          if (part.serialUnitId)
+            await this.posting.moveSerialUnit(tx, {
+              unitId: part.serialUnitId,
+              branchId: receipt.branchId,
+              from: ['AVAILABLE'],
+              to: 'RETURNED',
+            });
+          await this.posting.post(tx, {
+            ...base,
+            ...(part.serialUnitId ? { serialUnitId: part.serialUnitId } : {}),
+            state: 'AVAILABLE',
+            qtyDelta: -part.qty,
+            movementType: 'ADJUSTMENT_OUT',
+            sourceDocType: 'DISCREPANCY',
+            sourceDocId: discrepancy.id,
+          });
+        }
+      } else {
+        // WRONG_ITEM or DAMAGED: move physical stock from AVAILABLE to QUARANTINE pending supplier pickup.
+        for (const part of parts) {
+          if (part.serialUnitId)
+            await this.posting.moveSerialUnit(tx, {
+              unitId: part.serialUnitId,
+              branchId: receipt.branchId,
+              from: ['AVAILABLE'],
+              to: 'QUARANTINE',
+            });
+          for (const [state, qtyDelta] of [
+            ['AVAILABLE', -part.qty],
+            ['QUARANTINE', part.qty],
+          ] as const)
+            await this.posting.post(tx, {
+              ...base,
+              ...(part.serialUnitId ? { serialUnitId: part.serialUnitId } : {}),
+              state,
+              qtyDelta,
+              movementType: 'STATE_CHANGE',
+              sourceDocType: 'DISCREPANCY',
+              sourceDocId: discrepancy.id,
+            });
+        }
+      }
+
+      await this.audit.record(tx, {
+        action: 'POST_RECEIPT_DISCREPANCY_REPORTED',
+        entityType: 'Discrepancy',
+        entityId: discrepancy.id,
+        branchId: receipt.branchId,
+        newValue: {
+          receiptId,
+          grnNo: receipt.grnNo,
+          itemCode: item.itemCode,
+          type: input.type,
+          qty: input.qty,
+          note: input.note.trim(),
+          actualItemCode: actualItem?.itemCode ?? null,
+        },
+      });
+      await this.outbox.enqueue(tx, {
+        eventType: 'purchasing.discrepancy.reported',
+        payload: { discrepancyId: discrepancy.id, receiptId, type: input.type, qty: input.qty },
+        branchId: receipt.branchId,
+      });
+
+      return {
+        id: discrepancy.id,
+        branchId: discrepancy.branchId,
+        branchCode: receipt.branch.code,
+        type: discrepancy.type,
+        qty: discrepancy.qty,
+        status: discrepancy.status,
+        resolution: discrepancy.resolution,
+        resolvedAt: null,
+        itemId: item.id,
+        itemCode: item.itemCode,
+        itemName: item.name,
+        documentNo: receipt.grnNo,
+        supplierName: receipt.po?.supplier.name ?? null,
+        allowedResolutions: [...ALLOWED_POST_RECEIPT_RESOLUTIONS[discrepancy.type]],
+        isPostReceipt: true,
+        isSerialized: item.isSerialized,
+        note: discrepancy.note,
+        replacementNote: null,
+        actualItemId: actualItem?.id ?? null,
+        actualItemCode: actualItem?.itemCode ?? null,
+        actualItemName: actualItem?.name ?? null,
+        rowVersion: discrepancy.rowVersion,
+        createdAt: discrepancy.createdAt.toISOString(),
+      };
+    });
+  }
+
   /**
    * Receives goods against an approved purchase order. Each line is verified against what the order still expects:
    * good units go to Available; damaged units, units beyond the order and wrong items go to Quarantine with a
@@ -164,6 +383,7 @@ export class GoodsReceiptsService {
           receivedAt: new Date(),
           deliveryNoteNo: input.deliveryNoteNo ?? null,
           note: input.note ?? null,
+          needsVerification: input.needsVerification,
           createdBy: auth.userId,
           updatedBy: auth.userId,
         },

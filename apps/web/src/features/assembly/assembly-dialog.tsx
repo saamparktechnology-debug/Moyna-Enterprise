@@ -177,6 +177,19 @@ export function AssemblyDialog({
   const [chassisNo, setChassisNo] = useState('');
   const [motorNo, setMotorNo] = useState('');
   const [note, setNote] = useState('');
+  const [color, setColor] = useState('');
+  const [assembledOn, setAssembledOn] = useState('');
+  const [timeTakenMinutes, setTimeTakenMinutes] = useState('');
+  const [requestApproval, setRequestApproval] = useState(false);
+  const [labours, setLabours] = useState<
+    { key: number; workerName: string; role: string; minutesWorked: string; wageAmount: string }[]
+  >([]);
+  const [outsideParts, setOutsideParts] = useState<
+    { key: number; name: string; qty: string; unit: string; unitCost: string; vendor: string }[]
+  >([]);
+  const [missingItems, setMissingItems] = useState<
+    { key: number; name: string; qty: string; status: 'MISSING' | 'ORDERED' | 'RECEIVED'; note: string }[]
+  >([]);
   const [parts, setParts] = useState<PartState[]>([blankPart()]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -225,6 +238,47 @@ export function AssemblyDialog({
         ...(part.item?.isSerialized ? { serialUnitIds: part.units } : {}),
       })),
       ...(note.trim() ? { note: note.trim() } : {}),
+      ...(color.trim() ? { color: color.trim() } : {}),
+      ...(assembledOn ? { assembledOn } : {}),
+      ...(timeTakenMinutes.trim() ? { timeTakenMinutes: Number(timeTakenMinutes) } : {}),
+      ...(requestApproval ? { requestApproval: true } : {}),
+      ...(labours.some((l) => l.workerName.trim())
+        ? {
+            labours: labours
+              .filter((l) => l.workerName.trim())
+              .map((l) => ({
+                workerName: l.workerName.trim(),
+                role: l.role.trim() || null,
+                minutesWorked: l.minutesWorked.trim() ? Number(l.minutesWorked) : null,
+                wageAmount: l.wageAmount.trim() || null,
+              })),
+          }
+        : {}),
+      ...(outsideParts.some((p) => p.name.trim())
+        ? {
+            outsideParts: outsideParts
+              .filter((p) => p.name.trim())
+              .map((p) => ({
+                name: p.name.trim(),
+                qty: Number(p.qty || '1'),
+                unit: p.unit.trim() || null,
+                unitCost: p.unitCost.trim() || null,
+                vendor: p.vendor.trim() || null,
+              })),
+          }
+        : {}),
+      ...(missingItems.some((m) => m.name.trim())
+        ? {
+            missingItems: missingItems
+              .filter((m) => m.name.trim())
+              .map((m) => ({
+                name: m.name.trim(),
+                qty: Number(m.qty || '1'),
+                status: m.status,
+                note: m.note.trim() || null,
+              })),
+          }
+        : {}),
     };
     const checked = CreateAssemblyRequestSchema.safeParse(request);
     if (!checked.success) {
@@ -500,6 +554,251 @@ export function AssemblyDialog({
       >
         Add another part
       </Button>
+
+      <div className="mt-5 grid gap-3 rounded-md border p-3 sm:grid-cols-3">
+        <FormField label="Colour (optional)" error={errors['color']}>
+          {(props) => (
+            <Input
+              {...props}
+              value={color}
+              onChange={(event) => setColor(event.target.value)}
+              placeholder="e.g. Red / Blue"
+            />
+          )}
+        </FormField>
+        <FormField label="Assembly date (optional)" error={errors['assembledOn']}>
+          {(props) => (
+            <Input
+              {...props}
+              type="date"
+              value={assembledOn}
+              onChange={(event) => setAssembledOn(event.target.value)}
+            />
+          )}
+        </FormField>
+        <FormField label="Time taken (minutes)" error={errors['timeTakenMinutes']}>
+          {(props) => (
+            <Input
+              {...props}
+              type="number"
+              min="1"
+              value={timeTakenMinutes}
+              onChange={(event) => setTimeTakenMinutes(event.target.value)}
+              placeholder="e.g. 180"
+            />
+          )}
+        </FormField>
+      </div>
+
+      <div className="mt-4 rounded-md border p-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">Assembly labours</h3>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              setLabours((prev) => [
+                ...prev,
+                { key: Date.now() + prev.length, workerName: '', role: '', minutesWorked: '', wageAmount: '' },
+              ])
+            }
+          >
+            Add labour
+          </Button>
+        </div>
+        {labours.map((l) => (
+          <div key={l.key} className="mt-2 grid gap-2 sm:grid-cols-5">
+            <Input
+              placeholder="Worker name"
+              value={l.workerName}
+              onChange={(e) =>
+                setLabours((prev) => prev.map((x) => (x.key === l.key ? { ...x, workerName: e.target.value } : x)))
+              }
+            />
+            <Input
+              placeholder="Role"
+              value={l.role}
+              onChange={(e) =>
+                setLabours((prev) => prev.map((x) => (x.key === l.key ? { ...x, role: e.target.value } : x)))
+              }
+            />
+            <Input
+              type="number"
+              min="1"
+              placeholder="Minutes"
+              value={l.minutesWorked}
+              onChange={(e) =>
+                setLabours((prev) => prev.map((x) => (x.key === l.key ? { ...x, minutesWorked: e.target.value } : x)))
+              }
+            />
+            <Input
+              placeholder="Wage (₹)"
+              value={l.wageAmount}
+              onChange={(e) =>
+                setLabours((prev) => prev.map((x) => (x.key === l.key ? { ...x, wageAmount: e.target.value } : x)))
+              }
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setLabours((prev) => prev.filter((x) => x.key !== l.key))}
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 rounded-md border p-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">Outside parts used (non-stock)</h3>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              setOutsideParts((prev) => [
+                ...prev,
+                { key: Date.now() + prev.length, name: '', qty: '1', unit: 'pcs', unitCost: '', vendor: '' },
+              ])
+            }
+          >
+            Add outside part
+          </Button>
+        </div>
+        {outsideParts.map((p) => (
+          <div key={p.key} className="mt-2 grid gap-2 sm:grid-cols-6">
+            <Input
+              placeholder="Part name"
+              value={p.name}
+              onChange={(e) =>
+                setOutsideParts((prev) => prev.map((x) => (x.key === p.key ? { ...x, name: e.target.value } : x)))
+              }
+            />
+            <Input
+              type="number"
+              min="0.001"
+              step="any"
+              placeholder="Qty"
+              value={p.qty}
+              onChange={(e) =>
+                setOutsideParts((prev) => prev.map((x) => (x.key === p.key ? { ...x, qty: e.target.value } : x)))
+              }
+            />
+            <Input
+              placeholder="Unit"
+              value={p.unit}
+              onChange={(e) =>
+                setOutsideParts((prev) => prev.map((x) => (x.key === p.key ? { ...x, unit: e.target.value } : x)))
+              }
+            />
+            <Input
+              placeholder="Unit cost (₹)"
+              value={p.unitCost}
+              onChange={(e) =>
+                setOutsideParts((prev) => prev.map((x) => (x.key === p.key ? { ...x, unitCost: e.target.value } : x)))
+              }
+            />
+            <Input
+              placeholder="Vendor"
+              value={p.vendor}
+              onChange={(e) =>
+                setOutsideParts((prev) => prev.map((x) => (x.key === p.key ? { ...x, vendor: e.target.value } : x)))
+              }
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setOutsideParts((prev) => prev.filter((x) => x.key !== p.key))}
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 rounded-md border p-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold">Missing items to complete</h3>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              setMissingItems((prev) => [
+                ...prev,
+                { key: Date.now() + prev.length, name: '', qty: '1', status: 'MISSING', note: '' },
+              ])
+            }
+          >
+            Add missing item
+          </Button>
+        </div>
+        {missingItems.map((m) => (
+          <div key={m.key} className="mt-2 grid gap-2 sm:grid-cols-5">
+            <Input
+              placeholder="Missing item"
+              value={m.name}
+              onChange={(e) =>
+                setMissingItems((prev) => prev.map((x) => (x.key === m.key ? { ...x, name: e.target.value } : x)))
+              }
+            />
+            <Input
+              type="number"
+              min="1"
+              placeholder="Qty"
+              value={m.qty}
+              onChange={(e) =>
+                setMissingItems((prev) => prev.map((x) => (x.key === m.key ? { ...x, qty: e.target.value } : x)))
+              }
+            />
+            <select
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              value={m.status}
+              onChange={(e) =>
+                setMissingItems((prev) =>
+                  prev.map((x) =>
+                    x.key === m.key
+                      ? { ...x, status: e.target.value as 'MISSING' | 'ORDERED' | 'RECEIVED' }
+                      : x,
+                  ),
+                )
+              }
+            >
+              <option value="MISSING">Missing</option>
+              <option value="ORDERED">Ordered</option>
+              <option value="RECEIVED">Received</option>
+            </select>
+            <Input
+              placeholder="Note"
+              value={m.note}
+              onChange={(e) =>
+                setMissingItems((prev) => prev.map((x) => (x.key === m.key ? { ...x, note: e.target.value } : x)))
+              }
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setMissingItems((prev) => prev.filter((x) => x.key !== m.key))}
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+      </div>
+
+      <label className="mt-4 flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={requestApproval}
+          onChange={(e) => setRequestApproval(e.target.checked)}
+        />
+        <span>Submit for Manager / Admin approval (marks status as Pending approval)</span>
+      </label>
 
       <div className="mt-4">
         <FormField label="Note" error={errors['note']} hint="Optional">

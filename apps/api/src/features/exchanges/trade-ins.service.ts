@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   ApproveTradeInRequestSchema,
   CancelTradeInRequestSchema,
+  RecordTradeInPayoutRequestSchema,
   RecordPaymentRequestSchema,
   RejectTradeInRequestSchema,
   RequestTradeInRequestSchema,
@@ -72,6 +73,7 @@ export class TradeInsService {
     const filters: Prisma.OutsideTradeInWhereInput[] = [];
     if (query.status !== 'all') filters.push({ status: query.status });
     if (query.disposition !== 'all') filters.push({ disposition: query.disposition });
+    if (query.kind !== 'all') filters.push({ kind: query.kind });
     if (query.branchId) filters.push({ branchId: query.branchId });
     if (query.customerId) filters.push({ invoice: { customerId: query.customerId } });
     const search = query.search?.trim();
@@ -83,6 +85,8 @@ export class TradeInsService {
           { serialNo: like },
           { vehicleDescription: like },
           { sourceName: like },
+          { sellerName: like },
+          { sellerPhone: like },
           { invoice: { customer: { name: like } } },
         ],
       });
@@ -112,38 +116,63 @@ export class TradeInsService {
   async request(auth: AuthContext, body: unknown): Promise<TradeIn> {
     const input = RequestTradeInRequestSchema.parse(body);
     return this.transactions.run(async (tx) => {
-      const locked = await tx.$queryRaw<
-        { id: string }[]
-      >`SELECT id FROM invoices WHERE id = ${input.invoiceId}::uuid FOR UPDATE`;
-      if (locked.length === 0) throw new NotFoundError('Invoice', input.invoiceId);
-      const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: input.invoiceId } });
-      if (invoice.status !== 'ISSUED')
-        throw new BusinessRuleError('Only an issued invoice can take a vehicle in part payment', [
-          { field: 'invoiceId', message: `This invoice is ${invoice.status.toLowerCase()}` },
-        ]);
-
+      const isCash = input.kind === 'CASH_PURCHASE';
+      let branchId: string;
+      let invoiceId: string | null = null;
+      let customerId: string | null = null;
       const problems: ErrorDetail[] = [];
       const value = new Decimal(input.valuationAmount);
-      if (value.gt(invoice.total))
-        problems.push({
-          field: 'valuationAmount',
-          message: `The value is more than the invoice (${invoice.total.toFixed(2)})`,
-        });
+
+      if (isCash) {
+        const chosen = auth.branchIds[0];
+        if (!chosen) {
+          throw new BusinessRuleError('Assign at least one branch before recording a cash purchase');
+        }
+        branchId = chosen;
+      } else {
+        if (!input.invoiceId) {
+          throw new ValidationFailedError('Choose the invoice to credit', [
+            { field: 'invoiceId', message: 'Choose the invoice to credit' },
+          ]);
+        }
+        const locked = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM invoices WHERE id = ${input.invoiceId}::uuid FOR UPDATE`;
+        if (locked.length === 0) throw new NotFoundError('Invoice', input.invoiceId);
+        const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: input.invoiceId } });
+        if (invoice.status !== 'ISSUED')
+          throw new BusinessRuleError('Only an issued invoice can take a vehicle in part payment', [
+            { field: 'invoiceId', message: `This invoice is ${invoice.status.toLowerCase()}` },
+          ]);
+        if (value.gt(invoice.total))
+          problems.push({
+            field: 'valuationAmount',
+            message: `The value is more than the invoice (${invoice.total.toFixed(2)})`,
+          });
+        branchId = invoice.branchId;
+        invoiceId = invoice.id;
+        customerId = invoice.customerId;
+      }
+
       await this.checkVehicle(tx, input, problems);
       await this.checkItems(tx, input, problems);
       if (problems.length > 0)
         throw new ValidationFailedError('This trade-in cannot be made', problems);
 
       const tradeInNo = await this.documents.next(tx, {
-        branchId: invoice.branchId,
+        branchId,
         docType: 'TRADE_IN',
       });
       const created = await tx.outsideTradeIn.create({
         data: {
-          branchId: invoice.branchId,
+          branchId,
           tradeInNo,
+          kind: input.kind,
           status: 'PENDING',
-          invoiceId: invoice.id,
+          invoiceId,
+          sellerName: input.sellerName ?? null,
+          sellerPhone: input.sellerPhone ?? null,
+          payoutModeCode: input.payoutModeCode ?? null,
           vehicleDescription: input.vehicleDescription,
           sourceName: input.sourceName,
           sourceInvoiceNo: input.sourceInvoiceNo ?? null,
@@ -160,7 +189,7 @@ export class TradeInsService {
       for (const part of input.parts) {
         await tx.outsideTradeInPart.create({
           data: {
-            branchId: invoice.branchId,
+            branchId,
             tradeInId: created.id,
             itemId: part.itemId,
             qty: part.qty,
@@ -173,10 +202,12 @@ export class TradeInsService {
         action: 'TRADE_IN_REQUESTED',
         entityType: 'OutsideTradeIn',
         entityId: created.id,
-        branchId: invoice.branchId,
+        branchId,
         newValue: {
           tradeInNo,
-          invoiceId: invoice.id,
+          kind: input.kind,
+          invoiceId,
+          sellerName: input.sellerName ?? null,
           vehicle: input.vehicleDescription,
           serialNo: input.serialNo,
           boughtFrom: input.sourceName,
@@ -188,11 +219,11 @@ export class TradeInsService {
       });
       await this.outbox.enqueue(tx, {
         eventType: 'trade_in.requested',
-        branchId: invoice.branchId,
+        branchId,
         payload: {
           tradeInId: created.id,
           tradeInNo,
-          customerId: invoice.customerId,
+          customerId,
           requestedBy: auth.userId,
         },
       });
@@ -276,7 +307,9 @@ export class TradeInsService {
       });
       if (!peek) throw new NotFoundError('Trade-in', id);
       // Customer first, then the trade-in: the order every path that takes money for this customer uses.
-      await tx.$queryRaw`SELECT id FROM customers WHERE id = ${peek.invoice.customerId}::uuid FOR UPDATE`;
+      if (peek.invoice) {
+        await tx.$queryRaw`SELECT id FROM customers WHERE id = ${peek.invoice.customerId}::uuid FOR UPDATE`;
+      }
       const current = await this.lock(tx, id, input.rowVersion);
       if (current.status !== 'PENDING')
         throw new InvalidStateError('The trade-in', current.status, 'APPROVED');
@@ -293,50 +326,74 @@ export class TradeInsService {
         throw new ForbiddenError(
           `A trade-in valued above ${limit} needs a Super Admin to approve it. This one is valued at ${current.valuationAmount.toFixed(2)}`,
         );
-      const invoice = await tx.invoice.findUniqueOrThrow({
-        where: { id: current.invoiceId },
-        select: { status: true },
-      });
-      if (invoice.status !== 'ISSUED')
-        throw new BusinessRuleError('The invoice of this trade-in is no longer issued', [
-          { field: 'invoiceId', message: 'The invoice must still be issued' },
-        ]);
 
-      const serialUnitId = await this.takeIntoStock(tx, current);
+      let paymentId: string | null = null;
+      let receiptNo: string | null = null;
+      let appliedStr = '0.00';
 
-      const balance = await tx.$queryRaw<BalanceRow[]>(
-        balancesSql(Prisma.sql`i.id = ${current.invoiceId}::uuid`),
-      );
-      const outstanding = new Decimal(balance[0]?.outstanding ?? '0');
-      const applied = Decimal.min(current.valuationAmount, outstanding);
-      const request = RecordPaymentRequestSchema.parse({
-        customerId: peek.invoice.customerId,
-        branchId: current.branchId,
-        mode: 'EXCHANGE',
-        amount: current.valuationAmount.toFixed(2),
-        paidOn: todayInIndia(),
-        reference: current.tradeInNo,
-        note: `Vehicle ${current.serialNo} taken in from ${current.sourceName}`,
-        idempotencyKey: `trade-in-${id}`,
-        allocations: applied.gt(0)
-          ? [{ invoiceId: current.invoiceId, amount: applied.toFixed(2) }]
-          : [],
-      });
-      const payment = await this.payments.recordInTx(tx, auth, request, current.branchId, null, {
-        allowReservedMode: true,
-      });
-      await tx.outsideTradeIn.update({
-        where: { id },
-        data: {
-          status: 'APPROVED',
-          decidedBy: auth.userId,
-          decidedAt: new Date(),
-          decisionNote: input.note ?? null,
-          tradeInPaymentId: payment.id,
-          serialUnitId,
-          updatedBy: auth.userId,
-        },
-      });
+      if (current.kind === 'PART_PAYMENT') {
+        if (!current.invoiceId || !peek.invoice)
+          throw new BusinessRuleError('Missing linked invoice for part-payment trade-in');
+        const invoice = await tx.invoice.findUniqueOrThrow({
+          where: { id: current.invoiceId },
+          select: { status: true },
+        });
+        if (invoice.status !== 'ISSUED')
+          throw new BusinessRuleError('The invoice of this trade-in is no longer issued', [
+            { field: 'invoiceId', message: 'The invoice must still be issued' },
+          ]);
+        const serialUnitId = await this.takeIntoStock(tx, current);
+        const balance = await tx.$queryRaw<BalanceRow[]>(
+          balancesSql(Prisma.sql`i.id = ${current.invoiceId}::uuid`),
+        );
+        const outstanding = new Decimal(balance[0]?.outstanding ?? '0');
+        const applied = Decimal.min(current.valuationAmount, outstanding);
+        appliedStr = applied.toFixed(2);
+        const request = RecordPaymentRequestSchema.parse({
+          customerId: peek.invoice.customerId,
+          branchId: current.branchId,
+          mode: 'EXCHANGE',
+          amount: current.valuationAmount.toFixed(2),
+          paidOn: todayInIndia(),
+          reference: current.tradeInNo,
+          note: `Vehicle ${current.serialNo} taken in from ${current.sourceName}`,
+          idempotencyKey: `trade-in-${id}`,
+          allocations: applied.gt(0)
+            ? [{ invoiceId: current.invoiceId, amount: appliedStr }]
+            : [],
+        });
+        const payment = await this.payments.recordInTx(tx, auth, request, current.branchId, null, {
+          allowReservedMode: true,
+        });
+        paymentId = payment.id;
+        receiptNo = payment.receiptNo;
+        await tx.outsideTradeIn.update({
+          where: { id },
+          data: {
+            status: 'APPROVED',
+            decidedBy: auth.userId,
+            decidedAt: new Date(),
+            decisionNote: input.note ?? null,
+            tradeInPaymentId: paymentId,
+            serialUnitId,
+            updatedBy: auth.userId,
+          },
+        });
+      } else {
+        const serialUnitId = await this.takeIntoStock(tx, current);
+        await tx.outsideTradeIn.update({
+          where: { id },
+          data: {
+            status: 'APPROVED',
+            decidedBy: auth.userId,
+            decidedAt: new Date(),
+            decisionNote: input.note ?? null,
+            serialUnitId,
+            updatedBy: auth.userId,
+          },
+        });
+      }
+
       await this.audit.record(tx, {
         action: 'TRADE_IN_APPROVED',
         entityType: 'OutsideTradeIn',
@@ -345,11 +402,12 @@ export class TradeInsService {
         oldValue: { status: 'PENDING' },
         newValue: {
           status: 'APPROVED',
+          kind: current.kind,
           tradeInNo: current.tradeInNo,
           disposition: current.disposition,
           valuation: current.valuationAmount.toFixed(2),
-          tradeInReceipt: payment.receiptNo,
-          appliedToInvoice: applied.toFixed(2),
+          tradeInReceipt: receiptNo,
+          appliedToInvoice: appliedStr,
         },
       });
       await this.outbox.enqueue(tx, {
@@ -358,8 +416,45 @@ export class TradeInsService {
         payload: {
           tradeInId: id,
           tradeInNo: current.tradeInNo,
-          customerId: peek.invoice.customerId,
+          customerId: peek.invoice?.customerId ?? null,
           approvedBy: auth.userId,
+        },
+      });
+      return this.present(tx, id);
+    });
+  }
+
+  /** Marks an approved cash-purchase old product as paid out to the seller. */
+  async recordPayout(auth: AuthContext, id: string, body: unknown): Promise<TradeIn> {
+    const input = RecordTradeInPayoutRequestSchema.parse(body);
+    return this.transactions.run(async (tx) => {
+      const current = await this.lock(tx, id, input.rowVersion);
+      if (current.kind !== 'CASH_PURCHASE')
+        throw new BusinessRuleError('Payouts apply only to standalone cash-purchase trade-ins');
+      if (current.status !== 'APPROVED')
+        throw new BusinessRuleError('Approve the purchase before recording the payout');
+      if (current.paidOutAt)
+        throw new BusinessRuleError('This cash purchase has already been paid out');
+      await tx.outsideTradeIn.update({
+        where: { id },
+        data: {
+          payoutModeCode: input.paymentModeCode,
+          payoutReference: input.reference ?? null,
+          paidOutAt: new Date(),
+          paidOutBy: auth.userId,
+          updatedBy: auth.userId,
+        },
+      });
+      await this.audit.record(tx, {
+        action: 'TRADE_IN_PAID_OUT',
+        entityType: 'OutsideTradeIn',
+        entityId: id,
+        branchId: current.branchId,
+        newValue: {
+          tradeInNo: current.tradeInNo,
+          amount: current.valuationAmount.toFixed(2),
+          paymentModeCode: input.paymentModeCode,
+          reference: input.reference ?? null,
         },
       });
       return this.present(tx, id);

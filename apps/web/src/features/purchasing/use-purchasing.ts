@@ -6,6 +6,7 @@ import type {
   CreateSupplierRequest,
   ReceiveGoodsRequest,
   RecordSupplierPaymentRequest,
+  ReportPostReceiptDiscrepancyRequest,
   ResolveDiscrepancyRequest,
   UpdatePurchaseOrderRequest,
   UpdateSupplierRequest,
@@ -29,7 +30,9 @@ import {
   listSuppliers,
   receiveGoods,
   recordSupplierPayment,
+  reportPostReceiptDiscrepancy,
   resolveDiscrepancy,
+  verifyReceipt,
   updateOrder,
   updateSupplier,
 } from './purchasing-api';
@@ -150,6 +153,20 @@ export function usePurchasingMutations() {
     receive: useMutation({
       mutationFn: ({ id, values }: { id: string; values: ReceiveGoodsRequest }) =>
         receiveGoods(id, values),
+      onSuccess: refresh,
+    }),
+    verifyReceipt: useMutation({
+      mutationFn: (id: string) => verifyReceipt(id),
+      onSuccess: refresh,
+    }),
+    reportDiscrepancy: useMutation({
+      mutationFn: ({
+        id,
+        values,
+      }: {
+        id: string;
+        values: ReportPostReceiptDiscrepancyRequest;
+      }) => reportPostReceiptDiscrepancy(id, values),
       onSuccess: refresh,
     }),
     resolve: useMutation({

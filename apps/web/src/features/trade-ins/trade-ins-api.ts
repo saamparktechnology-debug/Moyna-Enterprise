@@ -3,6 +3,7 @@ import { TradeInListResponseSchema, TradeInSchema } from '@erp/contracts';
 import type {
   ApproveTradeInRequest,
   CancelTradeInRequest,
+  RecordTradeInPayoutRequest,
   RejectTradeInRequest,
   RequestTradeInRequest,
   TradeIn,
@@ -23,6 +24,7 @@ export interface TradeInListParams {
   search: string;
   status: string;
   disposition: string;
+  kind?: string | undefined;
   sortBy?: string | undefined;
   sortOrder?: 'asc' | 'desc' | undefined;
 }
@@ -47,3 +49,8 @@ export const rejectTradeIn = (id: string, values: RejectTradeInRequest): Promise
 
 export const cancelTradeIn = (id: string, values: CancelTradeInRequest): Promise<TradeIn> =>
   api.post(`/trade-ins/${id}/cancel`, values, TradeInSchema);
+
+export const recordTradeInPayout = (
+  id: string,
+  values: RecordTradeInPayoutRequest,
+): Promise<TradeIn> => api.post(`/trade-ins/${id}/payout`, values, TradeInSchema);

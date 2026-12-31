@@ -14,7 +14,7 @@ import { isFiltered, useListParams, useSearchBox } from '@/lib/use-list-params';
 import { formatWhen } from '../leads/leads-shared';
 import { AssemblyDialog } from './assembly-dialog';
 import { ReverseAssemblyDialog } from './reverse-assembly-dialog';
-import { useAssemblies } from './use-assembly';
+import { useAssemblies, useAssemblyMutations } from './use-assembly';
 
 const DEFAULTS = { pageSize: 10 };
 
@@ -33,6 +33,7 @@ export function AssemblyPage() {
   const [searchText, setSearchText, clearSearchText] = useSearchBox(params, set);
   const [open, setOpen] = useState(false);
   const [reversing, setReversing] = useState<Assembly | null>(null);
+  const { approve, reject } = useAssemblyMutations();
   const query = useAssemblies({
     page: params.page,
     pageSize: params.pageSize,
@@ -65,7 +66,62 @@ export function AssemblyPage() {
           <span className="block text-xs text-muted-foreground">
             {row.original.finishedItemCode}
             {row.original.units[0] ? ` · ${row.original.units[0].serialNo}` : ''}
+            {row.original.color ? ` · ${row.original.color}` : ''}
+            {row.original.assembledOn ? ` · ${row.original.assembledOn}` : ''}
+            {row.original.timeTakenMinutes ? ` · ${row.original.timeTakenMinutes} min` : ''}
           </span>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            {row.original.approvalStatus === 'PENDING_APPROVAL' ? (
+              <>
+                <StatusBadge status="PENDING" label="Pending approval" />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    void approve
+                      .mutateAsync({ id: row.original.id, rowVersion: 1 })
+                      .then(() => toast.success('Assembly approved'))
+                      .catch(() => toast.error('Could not approve assembly'))
+                  }
+                >
+                  Approve
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const reason = window.prompt('Rejection reason:');
+                    if (!reason || reason.trim().length < 3) return;
+                    void reject
+                      .mutateAsync({ id: row.original.id, reason: reason.trim(), rowVersion: 1 })
+                      .then(() => toast.success('Assembly rejected'))
+                      .catch(() => toast.error('Could not reject assembly'));
+                  }}
+                >
+                  Reject
+                </Button>
+              </>
+            ) : row.original.approvalStatus === 'REJECTED' ? (
+              <StatusBadge status="REJECTED" label="Rejected" />
+            ) : null}
+            {(row.original.labours?.length ?? 0) > 0 ? (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                {row.original.labours?.length} labour
+              </span>
+            ) : null}
+            {(row.original.outsideParts?.length ?? 0) > 0 ? (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                {row.original.outsideParts?.length} outside
+              </span>
+            ) : null}
+            {(row.original.missingItems?.length ?? 0) > 0 ? (
+              <span className="rounded bg-warning-subtle px-1.5 py-0.5 text-[11px] text-warning">
+                {row.original.missingItems?.length} missing
+              </span>
+            ) : null}
+          </div>
         </>
       ),
     },

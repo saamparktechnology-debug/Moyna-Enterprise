@@ -22,11 +22,13 @@ export function TradeInDetailDialog({ tradeInId, onClose, onDone }: Props) {
   const { can } = useAuth();
   const query = useTradeIn(tradeInId);
   const trade = query.data;
-  const { approve, reject, cancel } = useTradeInMutations();
+  const { approve, reject, cancel, payout } = useTradeInMutations();
+  const [payoutMode, setPayoutMode] = useState('CASH');
+  const [payoutRef, setPayoutRef] = useState('');
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const busy = approve.isPending || reject.isPending || cancel.isPending;
+  const busy = approve.isPending || reject.isPending || cancel.isPending || payout.isPending;
 
   const run = async (action: () => Promise<void>) => {
     setProblem(null);
@@ -75,7 +77,11 @@ export function TradeInDetailDialog({ tradeInId, onClose, onDone }: Props) {
                 {trade.sourceInvoiceNo ? ` (${trade.sourceInvoiceNo})` : ''}
               </dd>
               <dt className="text-muted-foreground">Credited to invoice</dt>
-              <dd>{trade.invoiceNo}</dd>
+              <dd>
+                {trade.kind === 'CASH_PURCHASE'
+                  ? `Cash purchase (no new sale)${trade.sellerPhone ? ` · ${trade.sellerPhone}` : ''}`
+                  : (trade.invoiceNo ?? '—')}
+              </dd>
               <dt className="text-muted-foreground">Worth</dt>
               <dd>{trade.valuationAmount}</dd>
               <dt className="text-muted-foreground">What becomes of it</dt>
@@ -105,6 +111,61 @@ export function TradeInDetailDialog({ tradeInId, onClose, onDone }: Props) {
                 In stock as {trade.serialUnit.serialNo}, now{' '}
                 {trade.serialUnit.state.toLowerCase().replace('_', ' ')}.
               </p>
+            ) : null}
+            {trade.kind === 'CASH_PURCHASE' && trade.status === 'APPROVED' ? (
+              <div className="rounded-md border p-3 text-sm">
+                {trade.paidOutAt ? (
+                  <p>
+                    Paid out via <strong>{trade.payoutModeCode ?? '—'}</strong>
+                    {trade.payoutReference ? ` (Ref: ${trade.payoutReference})` : ''}.
+                  </p>
+                ) : can('exchanges.approve') ? (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="space-y-1 text-xs font-medium">
+                      <span>Payout mode</span>
+                      <select
+                        className="block h-9 rounded-md border bg-background px-2 text-sm"
+                        value={payoutMode}
+                        onChange={(e) => setPayoutMode(e.target.value)}
+                      >
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="BANK_TRANSFER">Bank transfer</option>
+                        <option value="CHEQUE">Cheque</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-xs font-medium">
+                      <span>Reference (optional)</span>
+                      <Input
+                        value={payoutRef}
+                        onChange={(e) => setPayoutRef(e.target.value)}
+                        placeholder="UTR / receipt"
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await payout.mutateAsync({
+                            id: trade.id,
+                            values: {
+                              paymentModeCode: payoutMode,
+                              ...(payoutRef.trim() ? { reference: payoutRef.trim() } : {}),
+                              rowVersion: trade.rowVersion,
+                            },
+                          });
+                          onDone(`Payout recorded for ${trade.tradeInNo}`);
+                        })
+                      }
+                    >
+                      {payout.isPending ? 'Saving…' : 'Record payout'}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">Awaiting cash payout.</p>
+                )}
+              </div>
             ) : null}
             {trade.tradeInPayment ? (
               <p className="mt-3 text-sm text-muted-foreground">

@@ -324,6 +324,7 @@ export const ReceiveGoodsRequestSchema = z
     wrongItems: z.array(WrongItemSchema).max(50).default([]),
     deliveryNoteNo: z.string().trim().min(1).max(60).optional(),
     note: NoteSchema.optional(),
+    needsVerification: z.boolean().optional(),
   })
   .superRefine((value, context) => {
     if (value.lines.length === 0 && value.wrongItems.length === 0)
@@ -355,7 +356,13 @@ export const DISCREPANCY_TYPES = [
 ] as const;
 export const DiscrepancyTypeSchema = z.enum(DISCREPANCY_TYPES);
 export type DiscrepancyTypeName = z.infer<typeof DiscrepancyTypeSchema>;
-export const DISCREPANCY_RESOLUTIONS = ['ACCEPT', 'RETURN', 'CLAIM', 'WRITE_OFF'] as const;
+export const DISCREPANCY_RESOLUTIONS = [
+  'ACCEPT',
+  'RETURN',
+  'CLAIM',
+  'WRITE_OFF',
+  'REPLACEMENT_RECEIVED',
+] as const;
 export const DiscrepancyResolutionSchema = z.enum(DISCREPANCY_RESOLUTIONS);
 export type DiscrepancyResolutionName = z.infer<typeof DiscrepancyResolutionSchema>;
 
@@ -369,6 +376,39 @@ export const ALLOWED_RESOLUTIONS: Readonly<
   WRONG_ITEM: ['RETURN', 'WRITE_OFF'],
   MISMATCHED: [],
 };
+
+/** What may be done with a discrepancy reported AFTER a quick/blind goods receipt. */
+export const ALLOWED_POST_RECEIPT_RESOLUTIONS: Readonly<
+  Record<DiscrepancyTypeName, readonly DiscrepancyResolutionName[]>
+> = {
+  SHORT: ['REPLACEMENT_RECEIVED', 'RETURN', 'WRITE_OFF'],
+  DAMAGED: ['REPLACEMENT_RECEIVED', 'RETURN', 'ACCEPT', 'WRITE_OFF'],
+  WRONG_ITEM: ['REPLACEMENT_RECEIVED', 'RETURN', 'ACCEPT', 'WRITE_OFF'],
+  EXCESS: [],
+  MISMATCHED: [],
+};
+
+export const POST_RECEIPT_DISCREPANCY_TYPES = ['SHORT', 'WRONG_ITEM', 'DAMAGED'] as const;
+export const ReportPostReceiptDiscrepancyRequestSchema = z
+  .object({
+    receiptLineId: z.uuid('Choose a receipt line'),
+    type: z.enum(POST_RECEIPT_DISCREPANCY_TYPES),
+    qty: QtySchema,
+    serialUnitIds: z.array(z.uuid()).max(1000).optional(),
+    actualItemId: z.uuid().nullable().optional(),
+    note: ReasonSchema,
+  })
+  .superRefine((value, context) => {
+    if (value.serialUnitIds && value.serialUnitIds.length !== value.qty)
+      context.addIssue({
+        code: 'custom',
+        path: ['serialUnitIds'],
+        message: 'Select one serial unit per unit reported',
+      });
+  });
+export type ReportPostReceiptDiscrepancyRequest = z.input<
+  typeof ReportPostReceiptDiscrepancyRequestSchema
+>;
 
 /**
  * What may be done with a discrepancy found when a transfer is received. Goods that never arrived can only be written
@@ -399,6 +439,13 @@ export const DiscrepancySchema = z.object({
   documentNo: z.string().nullable(),
   supplierName: z.string().nullable(),
   allowedResolutions: z.array(DiscrepancyResolutionSchema),
+  isPostReceipt: z.boolean().optional(),
+  isSerialized: z.boolean().optional(),
+  note: z.string().nullable().optional(),
+  replacementNote: z.string().nullable().optional(),
+  actualItemId: z.string().nullable().optional(),
+  actualItemCode: z.string().nullable().optional(),
+  actualItemName: z.string().nullable().optional(),
   rowVersion: z.number().int(),
   createdAt: z.string(),
 });
@@ -416,6 +463,7 @@ export type DiscrepancyListResponse = z.infer<typeof DiscrepancyListResponseSche
 export const ResolveDiscrepancyRequestSchema = z.object({
   resolution: DiscrepancyResolutionSchema,
   note: NoteSchema.optional(),
+  replacementSerials: z.array(ReceivedSerialSchema).max(1000).optional(),
   rowVersion: z.number().int().min(1),
 });
 export type ResolveDiscrepancyRequest = z.input<typeof ResolveDiscrepancyRequestSchema>;
@@ -426,6 +474,7 @@ export const GoodsReceiptLineSchema = z.object({
   itemId: z.string(),
   itemCode: z.string(),
   itemName: z.string(),
+  isSerialized: z.boolean().optional(),
   qtyReceived: z.number().int(),
   qtyAccepted: z.number().int(),
   discrepancies: z.array(
@@ -449,6 +498,9 @@ export const GoodsReceiptSchema = z.object({
   receivedByName: z.string(),
   deliveryNoteNo: z.string().nullable(),
   note: z.string().nullable(),
+  needsVerification: z.boolean().optional(),
+  verifiedAt: z.string().nullable().optional(),
+  verifiedByName: z.string().nullable().optional(),
   lines: z.array(GoodsReceiptLineSchema),
 });
 export type GoodsReceipt = z.infer<typeof GoodsReceiptSchema>;

@@ -60,6 +60,7 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps) {
   const [nextKey, setNextKey] = useState(0);
   const [deliveryNoteNo, setDeliveryNoteNo] = useState('');
   const [note, setNote] = useState('');
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
 
@@ -125,6 +126,7 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps) {
         wrongItems,
         ...(deliveryNoteNo.trim() ? { deliveryNoteNo: deliveryNoteNo.trim() } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...(needsVerification ? { needsVerification: true } : {}),
       },
     };
   };
@@ -165,6 +167,7 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps) {
   const dirty =
     deliveryNoteNo !== '' ||
     note !== '' ||
+    needsVerification ||
     wrong.length > 0 ||
     Object.values(lines).some((state) => Object.values(state).some((value) => value !== ''));
   const countOf = (text: string) => splitSerials(text).length;
@@ -444,6 +447,18 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps) {
             />
           )}
         </FormField>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 rounded border"
+            checked={needsVerification}
+            onChange={(event) => setNeedsVerification(event.target.checked)}
+          />
+          <span>
+            Quick unload — mark as <strong>Needs count verification</strong> (report any shortage or
+            wrong item later from Goods Receipts)
+          </span>
+        </label>
       </FormSection>
     </FormDialog>
   );

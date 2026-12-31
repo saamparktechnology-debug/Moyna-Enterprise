@@ -31,3 +31,23 @@ export function createAssembly(values: CreateAssemblyRequest): Promise<Assembly>
 export function reverseAssembly(id: string, values: ReverseAssemblyRequest): Promise<Assembly> {
   return api.post(`/assemblies/${id}/reverse`, values, AssemblySchema);
 }
+
+export function approveAssembly(id: string, rowVersion: number): Promise<Assembly> {
+  return api.post(`/assemblies/${id}/approve`, { rowVersion }, AssemblySchema);
+}
+
+export function rejectAssembly(id: string, reason: string, rowVersion: number): Promise<Assembly> {
+  return api.post(`/assemblies/${id}/reject`, { reason, rowVersion }, AssemblySchema);
+}
+
+export function updateAssemblyMissingStatus(
+  assemblyId: string,
+  missingItemId: string,
+  status: 'MISSING' | 'ORDERED' | 'RECEIVED',
+): Promise<Assembly> {
+  return api.patch(
+    `/assemblies/${assemblyId}/missing-items/${missingItemId}`,
+    { status },
+    AssemblySchema,
+  );
+}

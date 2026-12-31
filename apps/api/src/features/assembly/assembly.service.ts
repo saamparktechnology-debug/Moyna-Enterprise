@@ -1,7 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  ApproveAssemblyRequestSchema,
   AssemblyListQuerySchema,
+  RejectAssemblyRequestSchema,
+  UpdateAssemblyMissingStatusSchema,
   CreateAssemblyRequestSchema,
+  type AssemblyApprovalStatus,
+  type AssemblyMissingStatus,
   ReverseAssemblyRequestSchema,
   todayInIndia,
 } from '@erp/contracts';
@@ -38,6 +43,10 @@ const INCLUDE = {
     include: { serialUnit: { select: { serialNo: true, chassisNo: true, motorNo: true } } },
     orderBy: { id: 'asc' },
   },
+  approver: { select: { fullName: true } },
+  labours: { orderBy: { createdAt: 'asc' } },
+  outsideParts: { orderBy: { createdAt: 'asc' } },
+  missingItems: { orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.AssemblyInclude;
 type Row = Prisma.AssemblyGetPayload<{ include: typeof INCLUDE }>;
 
@@ -84,6 +93,38 @@ function toDto(
     qty: row.qty,
     sellingPrice: row.sellingPrice.toFixed(2),
     note: row.note,
+    color: row.color ?? null,
+    assembledOn: row.assembledOn ? row.assembledOn.toISOString().slice(0, 10) : null,
+    timeTakenMinutes: row.timeTakenMinutes ?? null,
+    approvalStatus: (row.approvalStatus || 'APPROVED') as AssemblyApprovalStatus,
+    approvedByName: row.approver?.fullName ?? null,
+    approvedAt: row.approvedAt?.toISOString() ?? null,
+    rejectionReason: row.rejectionReason ?? null,
+    labours: row.labours.map((l) => ({
+      id: l.id,
+      staffId: l.staffId,
+      workerName: l.workerName,
+      role: l.role,
+      minutesWorked: l.minutesWorked,
+      wageAmount: l.wageAmount ? l.wageAmount.toFixed(2) : null,
+    })),
+    outsideParts: row.outsideParts.map((p) => ({
+      id: p.id,
+      name: p.name,
+      qty: p.qty.toString(),
+      unit: p.unit,
+      unitCost: p.unitCost ? p.unitCost.toFixed(2) : null,
+      vendor: p.vendor,
+      note: p.note,
+    })),
+    missingItems: row.missingItems.map((m) => ({
+      id: m.id,
+      itemId: m.itemId,
+      name: m.name,
+      qty: m.qty,
+      status: m.status as AssemblyMissingStatus,
+      note: m.note,
+    })),
     createdByName: creator,
     createdAt: row.createdAt.toISOString(),
     costTotal: cost?.toFixed(2) ?? null,
@@ -251,10 +292,57 @@ export class AssemblyService {
           costDisplay: costWith('displayPurchasePrice'),
           previousSellingPrice: finished.sellingPrice,
           note: input.note ?? null,
+          color: input.color ?? null,
+          assembledOn: input.assembledOn ? new Date(`${input.assembledOn}T00:00:00.000Z`) : null,
+          timeTakenMinutes: input.timeTakenMinutes ?? null,
+          approvalStatus: input.requestApproval ? 'PENDING_APPROVAL' : 'APPROVED',
+          approvedBy: input.requestApproval ? null : auth.userId,
+          approvedAt: input.requestApproval ? null : new Date(),
           createdBy: auth.userId,
           updatedBy: auth.userId,
         },
       });
+
+      if (input.labours && input.labours.length > 0) {
+        await tx.assemblyLabour.createMany({
+          data: input.labours.map((l) => ({
+            branchId,
+            assemblyId: created.id,
+            staffId: l.staffId ?? null,
+            workerName: l.workerName,
+            role: l.role ?? null,
+            minutesWorked: l.minutesWorked ?? null,
+            wageAmount: l.wageAmount ? new Prisma.Decimal(l.wageAmount) : null,
+          })),
+        });
+      }
+      if (input.outsideParts && input.outsideParts.length > 0) {
+        await tx.assemblyOutsidePart.createMany({
+          data: input.outsideParts.map((p) => ({
+            branchId,
+            assemblyId: created.id,
+            name: p.name,
+            qty: new Prisma.Decimal(p.qty),
+            unit: p.unit ?? null,
+            unitCost: p.unitCost ? new Prisma.Decimal(p.unitCost) : null,
+            vendor: p.vendor ?? null,
+            note: p.note ?? null,
+          })),
+        });
+      }
+      if (input.missingItems && input.missingItems.length > 0) {
+        await tx.assemblyMissingItem.createMany({
+          data: input.missingItems.map((m) => ({
+            branchId,
+            assemblyId: created.id,
+            itemId: m.itemId ?? null,
+            name: m.name,
+            qty: m.qty,
+            status: m.status,
+            note: m.note ?? null,
+          })),
+        });
+      }
 
       // Parts out of stock, always in the same order so two assemblies cannot wait on each other.
       const ordered = [...input.parts].sort((a, b) => a.itemId.localeCompare(b.itemId));
@@ -618,5 +706,94 @@ export class AssemblyService {
       select: { id: true, fullName: true },
     });
     return new Map(users.map((user) => [user.id, user.fullName]));
+  }
+
+  /** Approves an assembly that was submitted for manager/admin review. */
+  async approve(auth: AuthContext, id: string, body: unknown): Promise<Assembly> {
+    const input = ApproveAssemblyRequestSchema.parse(body);
+    return this.transactions.run(async (tx) => {
+      const current = await tx.assembly.findUnique({ where: { id } });
+      if (!current) throw new NotFoundError('Assembly', id);
+      if (current.rowVersion !== input.rowVersion)
+        throw new ConflictError('This assembly was changed by someone else. Reload and try again');
+      if (current.approvalStatus !== 'PENDING_APPROVAL')
+        throw new BusinessRuleError(`Assembly is already ${current.approvalStatus.toLowerCase()}`);
+      await tx.assembly.update({
+        where: { id },
+        data: {
+          approvalStatus: 'APPROVED',
+          approvedBy: auth.userId,
+          approvedAt: new Date(),
+          rejectionReason: null,
+          updatedBy: auth.userId,
+        },
+      });
+      await this.audit.record(tx, {
+        action: 'ASSEMBLY_APPROVED',
+        entityType: 'Assembly',
+        entityId: id,
+        branchId: current.branchId,
+        newValue: { approvalStatus: 'APPROVED', assemblyNo: current.assemblyNo },
+      });
+      const row = await tx.assembly.findUniqueOrThrow({ where: { id }, include: INCLUDE });
+      return toDto(row, null, auth, null);
+    });
+  }
+
+  /** Rejects an assembly that was submitted for manager/admin review. */
+  async reject(auth: AuthContext, id: string, body: unknown): Promise<Assembly> {
+    const input = RejectAssemblyRequestSchema.parse(body);
+    return this.transactions.run(async (tx) => {
+      const current = await tx.assembly.findUnique({ where: { id } });
+      if (!current) throw new NotFoundError('Assembly', id);
+      if (current.rowVersion !== input.rowVersion)
+        throw new ConflictError('This assembly was changed by someone else. Reload and try again');
+      if (current.approvalStatus !== 'PENDING_APPROVAL')
+        throw new BusinessRuleError(`Assembly is already ${current.approvalStatus.toLowerCase()}`);
+      await tx.assembly.update({
+        where: { id },
+        data: {
+          approvalStatus: 'REJECTED',
+          approvedBy: auth.userId,
+          approvedAt: new Date(),
+          rejectionReason: input.reason,
+          updatedBy: auth.userId,
+        },
+      });
+      await this.audit.record(tx, {
+        action: 'ASSEMBLY_REJECTED',
+        entityType: 'Assembly',
+        entityId: id,
+        branchId: current.branchId,
+        newValue: { approvalStatus: 'REJECTED', reason: input.reason },
+      });
+      const row = await tx.assembly.findUniqueOrThrow({ where: { id }, include: INCLUDE });
+      return toDto(row, null, auth, null);
+    });
+  }
+
+  /** Updates the status of a missing item on an assembly (MISSING -> ORDERED -> RECEIVED). */
+  async updateMissingItemStatus(
+    auth: AuthContext,
+    assemblyId: string,
+    missingItemId: string,
+    body: unknown,
+  ): Promise<Assembly> {
+    const input = UpdateAssemblyMissingStatusSchema.parse(body);
+    return this.transactions.run(async (tx) => {
+      const item = await tx.assemblyMissingItem.findFirst({
+        where: { id: missingItemId, assemblyId },
+      });
+      if (!item) throw new NotFoundError('AssemblyMissingItem', missingItemId);
+      await tx.assemblyMissingItem.update({
+        where: { id: missingItemId },
+        data: {
+          status: input.status,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        },
+      });
+      const row = await tx.assembly.findUniqueOrThrow({ where: { id: assemblyId }, include: INCLUDE });
+      return toDto(row, null, auth, null);
+    });
   }
 }

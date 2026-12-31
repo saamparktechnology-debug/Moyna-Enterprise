@@ -209,6 +209,28 @@ export class GoodsReceiptsController {
   get(@Param('id', id()) receiptId: string): Promise<GoodsReceipt> {
     return this.receipts.get(receiptId);
   }
+
+  @RequirePermission('purchases.receive')
+  @Post(':id/verify')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: toOpenApiSchema(GoodsReceiptSchema) })
+  verify(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', id()) receiptId: string,
+  ): Promise<GoodsReceipt> {
+    return this.receipts.verify(auth, receiptId);
+  }
+
+  @RequirePermission('purchases.receive')
+  @Post(':id/discrepancies')
+  @ApiCreatedResponse({ schema: toOpenApiSchema(DiscrepancySchema) })
+  reportDiscrepancy(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', id()) receiptId: string,
+    @Body() body: unknown,
+  ): Promise<Discrepancy> {
+    return this.receipts.reportPostReceiptDiscrepancy(auth, receiptId, body);
+  }
 }
 
 @ApiTags('purchasing')

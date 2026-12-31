@@ -61,7 +61,21 @@ export function TradeInsPage() {
         </>
       ),
     },
-    { accessorKey: 'customerName', header: 'Customer', meta: { wrap: true } },
+    {
+      accessorKey: 'customerName',
+      header: 'Customer / Seller',
+      meta: { wrap: true },
+      cell: ({ row }) => (
+        <div>
+          <span>{row.original.customerName}</span>
+          {row.original.kind === 'CASH_PURCHASE' ? (
+            <span className="ml-1.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium">
+              {row.original.paidOutAt ? 'Cash paid' : 'Cash purchase'}
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
     {
       id: 'vehicle',
       header: 'Vehicle',
@@ -130,7 +144,7 @@ export function TradeInsPage() {
     <PageContainer>
       <PageHeader
         title="Trade-ins"
-        description="Vehicles bought from another company, taken in part payment. Above the approval limit a Super Admin approves."
+        description="Old vehicles or products bought outright for cash or taken in part payment against an invoice."
         actions={
           <Can permission="exchanges.request">
             <Button onClick={() => setDialog({ kind: 'request' })}>New trade-in</Button>

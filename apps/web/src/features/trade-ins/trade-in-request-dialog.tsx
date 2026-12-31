@@ -32,6 +32,10 @@ interface Props {
 /** Asks to take in a vehicle the customer bought elsewhere, as part payment on one of our issued invoices. */
 export function TradeInRequestDialog({ onClose, onRequested }: Props) {
   const { request } = useTradeInMutations();
+  const [kind, setKind] = useState<'PART_PAYMENT' | 'CASH_PURCHASE'>('PART_PAYMENT');
+  const [sellerName, setSellerName] = useState('');
+  const [sellerPhone, setSellerPhone] = useState('');
+  const [payoutModeCode, setPayoutModeCode] = useState('');
   const [invoiceText, setInvoiceText] = useState('');
   const [invoiceId, setInvoiceId] = useState('');
   const [vehicle, setVehicle] = useState('');
@@ -60,7 +64,11 @@ export function TradeInRequestDialog({ onClose, onRequested }: Props) {
   const submit = async () => {
     setProblem(null);
     const values = {
-      invoiceId,
+      kind,
+      ...(kind === 'PART_PAYMENT' && invoiceId ? { invoiceId } : {}),
+      ...(kind === 'CASH_PURCHASE' && sellerName.trim() ? { sellerName: sellerName.trim() } : {}),
+      ...(kind === 'CASH_PURCHASE' && sellerPhone.trim() ? { sellerPhone: sellerPhone.trim() } : {}),
+      ...(kind === 'CASH_PURCHASE' && payoutModeCode ? { payoutModeCode } : {}),
       vehicleDescription: vehicle.trim(),
       sourceName: sourceName.trim(),
       ...(sourceInvoiceNo.trim() ? { sourceInvoiceNo: sourceInvoiceNo.trim() } : {}),
@@ -106,7 +114,7 @@ export function TradeInRequestDialog({ onClose, onRequested }: Props) {
       open
       size="lg"
       title="New vehicle trade-in"
-      description="Take in a vehicle the customer bought from another company, as part payment on an issued invoice."
+      description="Take in an old vehicle or product either as part payment on an invoice, or as a standalone cash purchase."
       onClose={onClose}
       onSubmit={submit}
       saving={request.isPending}
@@ -114,6 +122,61 @@ export function TradeInRequestDialog({ onClose, onRequested }: Props) {
       submitLabel="Ask for approval"
       error={problem ? <ProblemAlert problem={problem} /> : undefined}
     >
+      <FormField label="Purchase type">
+        {(props) => (
+          <Select
+            {...props}
+            value={kind}
+            onChange={(event) => {
+              setKind(event.target.value as 'PART_PAYMENT' | 'CASH_PURCHASE');
+              setErrors({});
+            }}
+          >
+            <option value="PART_PAYMENT">Part payment (credit against a new invoice)</option>
+            <option value="CASH_PURCHASE">Cash purchase (buy old product outright — no new sale)</option>
+          </Select>
+        )}
+      </FormField>
+
+      {kind === 'CASH_PURCHASE' ? (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <FormField label="Seller name" error={errors['sellerName']}>
+            {(props) => (
+              <Input
+                {...props}
+                value={sellerName}
+                onChange={(event) => setSellerName(event.target.value)}
+                placeholder="Walk-in seller name"
+              />
+            )}
+          </FormField>
+          <FormField label="Seller phone (optional)" error={errors['sellerPhone']}>
+            {(props) => (
+              <Input
+                {...props}
+                value={sellerPhone}
+                onChange={(event) => setSellerPhone(event.target.value)}
+                placeholder="10-digit mobile"
+              />
+            )}
+          </FormField>
+          <FormField label="Preferred payout mode (optional)" error={errors['payoutModeCode']}>
+            {(props) => (
+              <Select
+                {...props}
+                value={payoutModeCode}
+                onChange={(event) => setPayoutModeCode(event.target.value)}
+              >
+                <option value="">Choose later</option>
+                <option value="CASH">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="BANK_TRANSFER">Bank transfer</option>
+                <option value="CHEQUE">Cheque</option>
+              </Select>
+            )}
+          </FormField>
+        </div>
+      ) : (
       <FormField
         label="Invoice to credit"
         error={errors['invoiceId']}
@@ -148,6 +211,7 @@ export function TradeInRequestDialog({ onClose, onRequested }: Props) {
           </>
         )}
       </FormField>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Vehicle" error={errors['vehicleDescription']} hint="Make, model and year">

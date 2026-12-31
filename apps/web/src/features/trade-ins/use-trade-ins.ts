@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   ApproveTradeInRequest,
   CancelTradeInRequest,
+  RecordTradeInPayoutRequest,
   RejectTradeInRequest,
   RequestTradeInRequest,
 } from '@erp/contracts';
@@ -11,6 +12,7 @@ import {
   cancelTradeIn,
   getTradeIn,
   listTradeIns,
+  recordTradeInPayout,
   rejectTradeIn,
   requestTradeIn,
 } from './trade-ins-api';
@@ -50,6 +52,11 @@ export function useTradeInMutations() {
     reject: useMutation({
       mutationFn: ({ id, values }: { id: string; values: RejectTradeInRequest }) =>
         rejectTradeIn(id, values),
+      onSuccess: refresh,
+    }),
+    payout: useMutation({
+      mutationFn: ({ id, values }: { id: string; values: RecordTradeInPayoutRequest }) =>
+        recordTradeInPayout(id, values),
       onSuccess: refresh,
     }),
     cancel: useMutation({

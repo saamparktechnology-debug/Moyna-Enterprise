@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import type { TradeIn, TradeInDispositionName, TradeInSummary } from '@erp/contracts';
+import type { TradeIn, TradeInDispositionName, TradeInKind, TradeInSummary } from '@erp/contracts';
 
 export const TRADE_IN_INCLUDE = {
   branch: { select: { code: true } },
@@ -29,10 +29,16 @@ export function toTradeInSummary(row: TradeInRow): TradeInSummary {
     status: row.status,
     branchId: row.branchId,
     branchCode: row.branch.code,
-    customerId: row.invoice.customerId,
-    customerName: row.invoice.customer.name,
-    invoiceId: row.invoiceId,
-    invoiceNo: row.invoice.invoiceNo,
+    kind: (row.kind === 'CASH_PURCHASE' ? 'CASH_PURCHASE' : 'PART_PAYMENT') as TradeInKind,
+    customerId: row.invoice?.customerId ?? null,
+    customerName: row.invoice?.customer.name ?? row.sellerName ?? row.sourceName,
+    sellerName: row.sellerName ?? null,
+    sellerPhone: row.sellerPhone ?? null,
+    invoiceId: row.invoiceId ?? null,
+    invoiceNo: row.invoice?.invoiceNo ?? null,
+    paidOutAt: row.paidOutAt?.toISOString() ?? null,
+    payoutModeCode: row.payoutModeCode ?? null,
+    payoutReference: row.payoutReference ?? null,
     vehicleDescription: row.vehicleDescription,
     sourceName: row.sourceName,
     serialNo: row.serialNo,

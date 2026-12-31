@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { toast } from '@/components/toast';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/input';
 import { useAuth } from '@/features/auth/auth-provider';
 import { isFiltered, useListParams } from '@/lib/use-list-params';
 import { describeError, label } from './purchasing-shared';
@@ -29,7 +30,14 @@ export const RESOLUTION_TEXT: Record<DiscrepancyResolutionName, string> = {
   RETURN: 'Return to the supplier',
   CLAIM: 'Claim from the supplier (the rest is still expected)',
   WRITE_OFF: 'Write it off',
+  REPLACEMENT_RECEIVED: 'Replacement received from supplier',
 };
+
+const splitSerials = (text: string): string[] =>
+  text
+    .split(/[\n,]/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
 
 export function DiscrepanciesTab() {
   const { can, user } = useAuth();
@@ -53,14 +61,36 @@ export function DiscrepanciesTab() {
       id: 'kind',
       header: 'Kind',
       meta: { sortKey: 'type', alwaysVisible: true, className: 'font-medium' },
-      cell: ({ row }) => label(row.original.type),
+      cell: ({ row }) => (
+        <div className="space-y-0.5">
+          <span>{label(row.original.type)}</span>
+          {row.original.isPostReceipt ? (
+            <span className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+              Post-receipt
+            </span>
+          ) : null}
+        </div>
+      ),
     },
     {
       id: 'item',
       header: 'Item',
       meta: { wrap: true },
-      cell: ({ row }) =>
-        row.original.itemCode ? `${row.original.itemCode} · ${row.original.itemName}` : '—',
+      cell: ({ row }) => (
+        <div className="space-y-0.5">
+          <div>
+            {row.original.itemCode ? `${row.original.itemCode} · ${row.original.itemName}` : '—'}
+          </div>
+          {row.original.actualItemCode ? (
+            <div className="text-xs text-muted-foreground">
+              Arrived instead: {row.original.actualItemCode} · {row.original.actualItemName}
+            </div>
+          ) : null}
+          {row.original.note ? (
+            <div className="text-xs text-muted-foreground">{row.original.note}</div>
+          ) : null}
+        </div>
+      ),
     },
     { accessorKey: 'qty', header: 'Quantity', meta: { sortKey: 'qty', align: 'right' } },
     {
@@ -205,17 +235,28 @@ function ResolveDialog({ discrepancy, onClose, onDone }: ResolveDialogProps) {
   const { resolve } = usePurchasingMutations();
   const [resolution, setResolution] = useState<DiscrepancyResolutionName | ''>('');
   const [note, setNote] = useState('');
+  const [replacementSerialsText, setReplacementSerialsText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [serialError, setSerialError] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const allowed = discrepancy.allowedResolutions;
   const title = `Settle a ${label(discrepancy.type)} problem`;
   const description = `${discrepancy.qty} × ${discrepancy.itemCode ?? 'item'} ${discrepancy.documentNo ? `on ${discrepancy.documentNo}` : ''}`;
+  const needsSerials = resolution === 'REPLACEMENT_RECEIVED' && discrepancy.isSerialized;
 
   const submit = async () => {
     setProblem(null);
     setError(null);
+    setSerialError(null);
     if (resolution === '') {
       setError('Choose what to do');
+      return;
+    }
+    const serialNumbers = needsSerials ? splitSerials(replacementSerialsText) : [];
+    if (needsSerials && serialNumbers.length !== discrepancy.qty) {
+      setSerialError(
+        `Enter ${discrepancy.qty} replacement serial number(s) (${serialNumbers.length} entered)`,
+      );
       return;
     }
     try {
@@ -225,6 +266,9 @@ function ResolveDialog({ discrepancy, onClose, onDone }: ResolveDialogProps) {
           resolution,
           rowVersion: discrepancy.rowVersion,
           ...(note.trim() ? { note: note.trim() } : {}),
+          ...(needsSerials
+            ? { replacementSerials: serialNumbers.map((serialNo) => ({ serialNo })) }
+            : {}),
         },
       });
       onDone(`${label(discrepancy.type)} settled: ${RESOLUTION_TEXT[resolution]}`);
@@ -259,7 +303,7 @@ function ResolveDialog({ discrepancy, onClose, onDone }: ResolveDialogProps) {
       onClose={onClose}
       onSubmit={submit}
       saving={resolve.isPending}
-      dirty={resolution !== '' || note !== ''}
+      dirty={resolution !== '' || note !== '' || replacementSerialsText !== ''}
       submitLabel="Settle"
       error={
         problem ? (
@@ -276,6 +320,11 @@ function ResolveDialog({ discrepancy, onClose, onDone }: ResolveDialogProps) {
         ) : undefined
       }
     >
+      {discrepancy.note ? (
+        <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          Reported note: {discrepancy.note}
+        </p>
+      ) : null}
       <fieldset className="space-y-2">
         <legend className="mb-1 text-sm font-medium">What should happen?</legend>
         {allowed.map((option) => (
@@ -297,7 +346,31 @@ function ResolveDialog({ discrepancy, onClose, onDone }: ResolveDialogProps) {
           </p>
         ) : null}
       </fieldset>
-      <FormField label="Note">
+      {needsSerials ? (
+        <FormField
+          label="Replacement serial numbers"
+          hint={`One per line or comma-separated (${splitSerials(replacementSerialsText).length} of ${discrepancy.qty} entered)`}
+          error={serialError ?? undefined}
+        >
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={3}
+              className="font-mono text-xs"
+              value={replacementSerialsText}
+              onChange={(event) => setReplacementSerialsText(event.target.value)}
+            />
+          )}
+        </FormField>
+      ) : null}
+      <FormField
+        label="Note"
+        hint={
+          resolution === 'REPLACEMENT_RECEIVED'
+            ? 'Optional — e.g. replacement challan number or delivery date'
+            : 'Optional'
+        }
+      >
         {(props) => (
           <Input
             {...props}

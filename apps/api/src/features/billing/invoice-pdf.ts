@@ -3,9 +3,11 @@ import type { DocumentCompany, Invoice } from '@erp/contracts';
 import {
   INNER,
   FRAME,
+  PALETTE,
   boxLineSize,
   drawFrame,
   drawLetterhead,
+  drawRoundRect,
   drawWatermark,
   ruledLine,
 } from './letterhead.js';
@@ -16,6 +18,7 @@ import {
   assemblePdf,
   fit,
   inr,
+  textWidth,
   wordsUpper,
   wrap,
 } from './pdf-kit.js';
@@ -28,20 +31,20 @@ export type { PdfParty };
 /** The table's columns: Sl, Description, HSN/SAC, Quantity, Rate, Discount, Amount. Each entry is where the column starts. */
 const COL = {
   sl: INNER.left,
-  desc: 52,
-  hsn: 260,
-  qty: 310,
-  rate: 354,
+  desc: 54,
+  hsn: 262,
+  qty: 312,
+  rate: 356,
   disc: 426,
   amount: 490,
   end: INNER.right,
 };
 const ROW = 12;
-const TABLE_HEAD_TOP = 608;
-const BODY_TOP_FIRST = TABLE_HEAD_TOP - 22;
+const TABLE_HEAD_TOP = 602;
+const BODY_TOP_FIRST = TABLE_HEAD_TOP - 23;
 const BODY_TOP_OTHER = 758;
-const TOTALS_TOP = 214;
-const BODY_BOTTOM_OTHER = 66;
+const TOTALS_TOP = 216;
+const BODY_BOTTOM_OTHER = 68;
 
 const RED = [0.8, 0.12, 0.12] as const;
 
@@ -122,7 +125,12 @@ const DESC_WIDTH = COL.hsn - COL.desc - 8;
 /** The rows an invoice line takes in the description column: its name, its details, and the serial number. */
 function rowsFor(line: Invoice['lines'][number]): BodyRow[] {
   const title = line.isFreeGift ? `${line.itemName} (FREE GIFT)` : line.itemName;
-  const rows: BodyRow[] = [{ text: title, size: 10, main: 'name' }];
+  const titlePieces = wrap(title, Math.floor(DESC_WIDTH / 1.12), 10, true);
+  const rows: BodyRow[] = (titlePieces.length > 0 ? titlePieces : [title]).map((piece, idx) => ({
+    text: piece,
+    size: 10,
+    ...(idx === 0 ? { main: 'name' as const } : {}),
+  }));
   const serial: BodyRow | null = line.serialNo
     ? { text: `${isVehicle(line) ? 'CH No' : 'S/N'}- ${line.serialNo}`, size: 10 }
     : null;
@@ -135,7 +143,7 @@ function rowsFor(line: Invoice['lines'][number]): BodyRow[] {
       continue;
     }
     const indent = detail.arrow ? 12 : 0;
-    const pieces = wrap(detail.text, DESC_WIDTH - indent, 10, true);
+    const pieces = wrap(detail.text, Math.floor((DESC_WIDTH - indent) / 1.1), 10, true);
     (pieces.length > 0 ? pieces : ['']).forEach((piece, index) =>
       rows.push({
         text: piece,
@@ -152,8 +160,16 @@ function rowsFor(line: Invoice['lines'][number]): BodyRow[] {
 const heightOf = (line: Invoice['lines'][number]): number => rowsFor(line).length * ROW + 6;
 
 function tableHead(page: Page, top: number): void {
-  const height = 20;
-  page.frame(INNER.left, top - height, INNER.right - INNER.left, height, 0.8);
+  const height = 23;
+  const { obsidian, brightTeal, gold, white } = PALETTE;
+  const tw = INNER.right - INNER.left;
+  // Deep obsidian-navy header bar with subtle top teal sheen and champagne-gold bottom rule
+  page.raw(`${obsidian[0]} ${obsidian[1]} ${obsidian[2]} rg ${INNER.left} ${top - height} ${tw} ${height} re f 0 g`);
+  page.withOpacity(0.18, () => {
+    page.raw(`${brightTeal[0]} ${brightTeal[1]} ${brightTeal[2]} rg ${INNER.left} ${top - 5} ${tw} 5 re f 0 g`);
+  });
+  page.raw(`${gold[0]} ${gold[1]} ${gold[2]} rg ${INNER.left} ${top - height} ${tw} 1.8 re f 0 g`);
+
   const heads: [number, number, string][] = [
     [COL.sl, COL.desc, 'Sl'],
     [COL.desc, COL.hsn, 'Description'],
@@ -164,17 +180,24 @@ function tableHead(page: Page, top: number): void {
     [COL.amount, COL.end, 'Amount'],
   ];
   for (const [from, to, text] of heads) {
-    const width = text.length * 5.0;
-    page.text(from + (to - from - width) / 2, top - 14, text, 9, true);
+    const width = textWidth(text, 9) * 1.08;
+    page.styled(from + (to - from - width) / 2, top - 14.5, text, 9, 'F2', white);
   }
 }
 
 /** The ruled columns of the table, from the header down to `bottom`. */
 function tableColumns(page: Page, top: number, bottom: number): void {
-  for (const x of [COL.desc, COL.hsn, COL.qty, COL.rate, COL.disc, COL.amount])
-    page.line(x, top - 20, x, bottom, 0.8);
-  page.line(INNER.left, top - 20, INNER.left, bottom, 0.8);
-  page.line(INNER.right, top - 20, INNER.right, bottom, 0.8);
+  const { obsidian, slateBorder } = PALETTE;
+  // Crisp cool slate-blue inner vertical dividers
+  page.raw(`${slateBorder[0]} ${slateBorder[1]} ${slateBorder[2]} RG 0.65 w`);
+  for (const x of [COL.desc, COL.hsn, COL.qty, COL.rate, COL.disc, COL.amount]) {
+    page.raw(`${x} ${top - 23} m ${x} ${bottom} l S`);
+  }
+  // Deep navy outer left/right/bottom table frame
+  page.raw(`${obsidian[0]} ${obsidian[1]} ${obsidian[2]} RG 0.9 w`);
+  page.raw(`${INNER.left} ${top - 23} m ${INNER.left} ${bottom} l S`);
+  page.raw(`${INNER.right} ${top - 23} m ${INNER.right} ${bottom} l S`);
+  page.raw(`${INNER.left} ${bottom} m ${INNER.right} ${bottom} l S 0 G`);
 }
 
 /**
@@ -189,6 +212,8 @@ export function buildInvoicePdf(
 ): Buffer {
   const gst = invoice.type === 'GST';
   const heading = { ...company, name: company.name || 'Invoice' };
+  const { obsidian, deepNavy, teal, gold, crimson, emerald, mist, softIce, slateBorder, white } =
+    PALETTE;
 
   // Which lines go on which page. The totals need the room under the table on the last page.
   const chunks: Invoice['lines'][] = [[]];
@@ -216,36 +241,71 @@ export function buildInvoicePdf(
     let bodyTop: number;
     if (pageIndex === 0) {
       drawLetterhead(page, heading, gst ? 'GST INVOICE' : 'INVOICE', gst, invoice.branchGstin);
-      if (invoice.status !== 'ISSUED')
-        page.styled(
-          INNER.left + 8,
-          677,
+
+
+      // Left: Rounded Buyer Card with soft drop shadow, dual teal/gold accent bar & BILL TO badge
+      const buyerCardW = 372;
+      const buyerCardY = 610;
+      const buyerCardH = 72;
+      drawRoundRect(page, INNER.left + 2, buyerCardY - 2, buyerCardW, buyerCardH, 6, {
+        fill: obsidian,
+        fillOpacity: 0.08,
+      });
+      drawRoundRect(page, INNER.left, buyerCardY, buyerCardW, buyerCardH, 6, {
+        fill: mist,
+        stroke: slateBorder,
+        strokeWidth: 0.7,
+      });
+      // Dual teal + gold vertical accent strip on left inside card
+      page.raw(`${teal[0]} ${teal[1]} ${teal[2]} rg ${INNER.left} ${buyerCardY + 4} 3.6 ${buyerCardH - 8} re f`);
+      page.raw(`${gold[0]} ${gold[1]} ${gold[2]} rg ${INNER.left + 3.6} ${buyerCardY + 4} 1.0 ${buyerCardH - 8} re f 0 g`);
+      // Compact BILL TO pill label at top-left
+      drawRoundRect(page, INNER.left + 10, buyerCardY + buyerCardH - 14.5, 46, 11.5, 5.75, {
+        fill: teal,
+      });
+      page.styled(INNER.left + 16, buyerCardY + buyerCardH - 11.4, 'BILL TO', 6.8, 'F2', white);
+      if (invoice.status !== 'ISSUED') {
+        const statusText = fit(
           invoice.status === 'DRAFT'
             ? 'DRAFT - this is not a valid invoice'
             : `CANCELLED - ${invoice.cancelReason ?? 'no reason given'}`,
-          10,
-          'F2',
-          RED,
+          280,
+          7.6,
         );
-      const buyerWidth = 372;
+        const statusW = Math.min(buyerCardW - 68, textWidth(statusText, 7.6) * 1.12 + 14);
+        drawRoundRect(page, INNER.left + 62, buyerCardY + buyerCardH - 14.5, statusW, 11.5, 5.75, {
+          fill: [0.99, 0.92, 0.92],
+          stroke: crimson,
+          strokeWidth: 0.65,
+        });
+        page.styled(INNER.left + 69, buyerCardY + buyerCardH - 11.4, statusText, 7.6, 'F2', RED);
+      }
+
+      const buyerWidth = buyerCardW - 18;
       const buyerPhones = [invoice.customerPhone, invoice.customerSecondaryPhone]
         .filter(Boolean)
         .join(' / ');
       ruledLine(
         page,
-        INNER.left + 4,
-        662,
-        200,
+        INNER.left + 10,
+        buyerCardY + 44,
+        192,
         `Buyer's name - ${invoice.customerName}`,
       );
       ruledLine(
         page,
-        INNER.left + 210,
-        662,
-        166,
+        INNER.left + 206,
+        buyerCardY + 44,
+        158,
         `Mob:- ${buyerPhones}`,
       );
-      ruledLine(page, INNER.left + 4, 644, buyerWidth, `Address- ${invoice.customerAddress ?? ''}`);
+      ruledLine(
+        page,
+        INNER.left + 10,
+        buyerCardY + 26,
+        buyerWidth,
+        `Address- ${invoice.customerAddress ?? ''}`,
+      );
       const extra = [
         gst && invoice.customerGstin ? `GSTIN- ${invoice.customerGstin}` : null,
         gst && invoice.interState && invoice.placeOfSupply
@@ -254,15 +314,37 @@ export function buildInvoicePdf(
       ]
         .filter(Boolean)
         .join('    ');
-      if (extra) page.text(INNER.left + 4, 626, fit(extra, buyerWidth, 9), 9, true);
-      // Date, invoice number and vehicle number in a box, as on the printed form.
-      const boxX = 412;
-      page.frame(boxX, 616, INNER.right - boxX, 70, 0.8);
-      page.text(boxX + 6, 672, `Date:- ${invoice.issuedOn ?? '-'}`, 10, true);
+      if (extra) page.text(INNER.left + 10, buyerCardY + 10, fit(extra, buyerWidth, 8.8), 8.8, true);
+
+      // Right: Rounded Metadata Card with soft shadow & obsidian header cap
+      const boxX = INNER.left + buyerCardW + 8;
+      const boxW = INNER.right - boxX;
+      const boxY = 610;
+      const boxH = 72;
+      drawRoundRect(page, boxX + 2, boxY - 2, boxW, boxH, 6, {
+        fill: obsidian,
+        fillOpacity: 0.09,
+      });
+      drawRoundRect(page, boxX, boxY, boxW, boxH, 6, {
+        fill: white,
+        stroke: deepNavy,
+        strokeWidth: 0.8,
+      });
+      // Deep obsidian top cap inside card
+      page.raw(`${obsidian[0]} ${obsidian[1]} ${obsidian[2]} rg ${boxX} ${boxY + boxH - 13} ${boxW} 13 re f`);
+      page.raw(`${gold[0]} ${gold[1]} ${gold[2]} rg ${boxX} ${boxY + boxH - 14.2} ${boxW} 1.2 re f 0 g`);
+      page.styled(boxX + 7, boxY + boxH - 9.8, 'INVOICE DETAILS', 7.2, 'F2', white);
+      // Subtle alternating bands inside metadata card
+      page.raw(`${mist[0]} ${mist[1]} ${mist[2]} rg ${boxX + 0.8} ${boxY + 28} ${boxW - 1.6} 14 re f 0 g`);
+      page.raw(`${mist[0]} ${mist[1]} ${mist[2]} rg ${boxX + 0.8} ${boxY + 1} ${boxW - 1.6} 13 re f 0 g`);
+
+      page.text(boxX + 7, boxY + 46, `Date:- ${invoice.issuedOn ?? '-'}`, 9.2, true);
       const numberLine = `Invoice No:- ${invoice.invoiceNo ?? 'not yet numbered'}`;
-      page.text(boxX + 6, 655, numberLine, boxLineSize(numberLine), true);
-      page.text(boxX + 6, 638, 'Vehicle No:-', 10, true);
-      if (invoice.dueDate) page.text(boxX + 6, 622, `Due:- ${invoice.dueDate}`, 9, true);
+      const numSize = numberLine.length > 24 ? 7.8 : boxLineSize(numberLine);
+      page.text(boxX + 7, boxY + 32, fit(numberLine, Math.floor((boxW - 12) / 1.08), numSize), numSize, true);
+      page.text(boxX + 7, boxY + 18, 'Vehicle No:-', 9.2, true);
+      if (invoice.dueDate) page.text(boxX + 7, boxY + 5, `Due:- ${invoice.dueDate}`, 8.8, true);
+
       tableTop = TABLE_HEAD_TOP;
       bodyTop = BODY_TOP_FIRST;
     } else {
@@ -278,13 +360,17 @@ export function buildInvoicePdf(
     }
     tableHead(page, tableTop);
     const bodyBottom = isLast ? TOTALS_TOP : BODY_BOTTOM_OTHER;
-    tableColumns(page, tableTop, bodyBottom);
-    page.line(INNER.left, bodyBottom, INNER.right, bodyBottom, 0.8);
 
     let y = bodyTop - 14;
     const firstNumber = chunks.slice(0, pageIndex).reduce((sum, chunk) => sum + chunk.length, 0);
     rows.forEach((line, index) => {
       const body = rowsFor(line);
+      if (index % 2 === 1) {
+        const stripeH = body.length * ROW + 2;
+        page.raw(
+          `${mist[0]} ${mist[1]} ${mist[2]} rg ${(INNER.left + 0.6).toFixed(2)} ${(y - stripeH + 10).toFixed(2)} ${(INNER.right - INNER.left - 1.2).toFixed(2)} ${stripeH.toFixed(2)} re f 0 g`,
+        );
+      }
       // A line with details shows its own quantity beside the serial number, as on the printed form.
       const qtyAt =
         detailRows(line.details).length > 0 && line.serialNo
@@ -314,7 +400,7 @@ export function buildInvoicePdf(
         page.text(
           COL.desc + 4 + (row.indent ?? 0),
           y,
-          fit(row.text, DESC_WIDTH - (row.indent ?? 0), row.size),
+          fit(row.text, Math.floor((DESC_WIDTH - (row.indent ?? 0)) / (row.size >= 10 ? 1.1 : 1)), row.size),
           row.size,
           row.size >= 10,
         );
@@ -324,6 +410,14 @@ export function buildInvoicePdf(
       });
       y -= 6;
     });
+    tableColumns(page, tableTop, bodyBottom);
+
+    // Subtle showroom stage accent line beneath product showcase area
+    if (y - bodyBottom > 46) {
+      page.withOpacity(0.18, () => {
+        page.raw(`${softIce[0]} ${softIce[1]} ${softIce[2]} rg ${COL.desc + 10} ${bodyBottom + 2} ${COL.amount - COL.desc - 20} 14 re f 0 g`);
+      });
+    }
 
     // Product pictures in the empty part of the table, under the last item.
     drawBodyProducts(page, {
@@ -334,104 +428,211 @@ export function buildInvoicePdf(
     });
 
     if (isLast) {
-      // Left: the value in words, payment details, and the terms.
+      // Left: Total Value in Words callout strip + Payment Details rounded card + Free Servicing + Terms
       const ps = invoice.paymentSummary;
-      const words = wrap(`Total Value (in Word)- ${wordsUpper(invoice.total)}`, 318, 9, true);
-      words
-        .slice(0, ps ? 2 : 3)
-        .forEach((text, index) =>
-          page.text(INNER.left + 4, TOTALS_TOP - 14 - index * 12, text, 9, true),
-        );
+      const leftPanelW = 318;
+      const words = wrap(`Total Value (in Word)- ${wordsUpper(invoice.total)}`, leftPanelW - 14, 8.6, true);
+      const wordLines = words.slice(0, ps ? 2 : 3);
+      const wordBoxH = wordLines.length * 11 + 8;
+      const wordBoxY = TOTALS_TOP - 4 - wordBoxH;
+
+      drawRoundRect(page, INNER.left, wordBoxY, leftPanelW, wordBoxH, 4, {
+        fill: mist,
+        stroke: slateBorder,
+        strokeWidth: 0.6,
+      });
+      page.raw(`${gold[0]} ${gold[1]} ${gold[2]} rg ${INNER.left} ${wordBoxY + 2} 3 ${wordBoxH - 4} re f 0 g`);
+      wordLines.forEach((text, index) =>
+        page.styled(INNER.left + 8, wordBoxY + wordBoxH - 11.5 - index * 11, text, 8.6, 'F2', obsidian),
+      );
+
       if (ps) {
-        let py = TOTALS_TOP - 46;
-        page.text(INNER.left + 4, py, 'Payment Details:', 9, true);
-        py -= 12;
-        const summaryParts = [
-          `Paid: Rs. ${inr(ps.paid)}`,
-          ...(Number(ps.credited) > 0 ? [`Credited: Rs. ${inr(ps.credited)}`] : []),
-          `Due: Rs. ${inr(ps.due)}`,
-        ];
-        page.text(INNER.left + 4, py, fit(summaryParts.join('  |  '), 318, 9), 9, true);
-        py -= 12;
+        const payCardTop = wordBoxY - 5;
+        const payCardH = Math.min(62, payCardTop - 126);
+        const payCardY = payCardTop - payCardH;
+        drawRoundRect(page, INNER.left, payCardY, leftPanelW, payCardH, 4, {
+          fill: white,
+          stroke: slateBorder,
+          strokeWidth: 0.6,
+        });
+        page.raw(`${teal[0]} ${teal[1]} ${teal[2]} rg ${INNER.left} ${payCardY + 2} 3 ${payCardH - 4} re f 0 g`);
+
+        let py = payCardTop - 11;
+        page.styled(INNER.left + 8, py, 'Payment Details:', 8.5, 'F2', deepNavy);
+        // Color-coded Paid / Due inline summary on the same header row or right below
+        py -= 11;
+        const paidLabel = `Paid: Rs. ${inr(ps.paid)}`;
+        const credLabel = Number(ps.credited) > 0 ? `  |  Credited: Rs. ${inr(ps.credited)}` : '';
+        const dueLabel = `Due: Rs. ${inr(ps.due)}`;
+        page.styled(INNER.left + 8, py, fit(`${paidLabel}${credLabel}`, 200, 8.5), 8.5, 'F2', emerald);
+        const dueColor = Number(ps.due) > 0 ? crimson : emerald;
+        page.styled(
+          INNER.left + leftPanelW - 8 - textWidth(dueLabel, 8.5) * 1.1,
+          py,
+          dueLabel,
+          8.5,
+          'F2',
+          dueColor,
+        );
+        py -= 10.5;
         if (ps.payments.length === 0) {
-          page.text(INNER.left + 4, py, 'Mode: Unpaid (no payments recorded yet)', 8);
+          page.text(INNER.left + 8, py, 'Mode: Unpaid (no payments recorded yet)', 7.8);
         } else {
           const shown = ps.payments.slice(0, 3);
           for (const entry of shown) {
             const ref = entry.reference ? ` [${entry.reference}]` : '';
             const line = `${entry.paidOn} - ${entry.modeName} (${entry.receiptNo})${ref}: Rs. ${inr(entry.amount)}`;
-            page.text(INNER.left + 4, py, fit(line, 318, 8), 8);
-            py -= 11;
+            page.text(INNER.left + 8, py, fit(line, leftPanelW - 16, 7.8), 7.8);
+            py -= 10;
           }
           if (ps.payments.length > 3) {
-            page.text(INNER.left + 4, py, `+${ps.payments.length - 3} more payment(s)`, 8);
+            page.text(INNER.left + 8, py, `+${ps.payments.length - 3} more payment(s)`, 7.8);
           }
         }
         const serviceCount = invoice.freeServiceCount ?? invoice.freeServices?.length ?? 0;
         if (serviceCount > 0) {
-          const planLabel = invoice.servicePlanName ? `${invoice.servicePlanName} — ` : '';
+          const planLabel = invoice.servicePlanName ? `${invoice.servicePlanName} - ` : '';
           const serviceText = `Free Servicing: ${planLabel}${serviceCount} free ${serviceCount === 1 ? 'service' : 'services'}${invoice.freeServiceNotes ? ` (${invoice.freeServiceNotes})` : ''}`;
-          page.text(INNER.left + 4, 106, fit(serviceText, 318, 8), 8, true);
+          page.styled(INNER.left + 4, 117, fit(serviceText, leftPanelW, 8), 8, 'F2', teal);
         }
         if (company.terms)
-          wrap(`1. ${company.terms}`, 318, 9, true)
+          wrap(`1. ${company.terms}`, leftPanelW, 8.3, true)
             .slice(0, 2)
             .forEach((text, index) =>
-              page.text(INNER.left + 4, 92 - index * 11, text, 9, true),
+              page.text(INNER.left + 4, 105 - index * 9.8, text, 8.3, true),
             );
       } else {
         const serviceCount = invoice.freeServiceCount ?? invoice.freeServices?.length ?? 0;
         if (serviceCount > 0) {
-          const planLabel = invoice.servicePlanName ? `${invoice.servicePlanName} — ` : '';
+          const planLabel = invoice.servicePlanName ? `${invoice.servicePlanName} - ` : '';
           const serviceText = `Free Servicing: ${planLabel}${serviceCount} free ${serviceCount === 1 ? 'service' : 'services'}${invoice.freeServiceNotes ? ` (${invoice.freeServiceNotes})` : ''}`;
-          page.text(INNER.left + 4, TOTALS_TOP - 58, fit(serviceText, 318, 9), 9, true);
+          page.styled(INNER.left + 4, wordBoxY - 18, fit(serviceText, leftPanelW, 8.8), 8.8, 'F2', teal);
         }
         if (company.terms) {
-          wrap(`1. ${company.terms}`, 318, 10, true)
+          wrap(`1. ${company.terms}`, leftPanelW, 9.2, true)
             .slice(0, 3)
             .forEach((text, index) =>
-              page.text(INNER.left + 4, TOTALS_TOP - 78 - index * 13, text, 10, true),
+              page.text(INNER.left + 4, wordBoxY - 36 - index * 12, text, 9.2, true),
             );
         }
       }
 
-      // Right: the GST rows, the round off and the total, each in its own ruled row.
+      // Right: GST rows + Round Off inside a crisp rounded summary card + floating Obsidian/Gold Total bar
       const gstRows = gst ? taxRows(invoice) : [];
       const rows2: TaxRow[] = [
         ...gstRows,
         {
           label: 'Round Off',
-          value: invoice.roundOff.startsWith('-') ? invoice.roundOff : `+${invoice.roundOff}`,
+          value:
+            invoice.roundOff.startsWith('-') || invoice.roundOff.startsWith('+')
+              ? invoice.roundOff
+              : `+${invoice.roundOff}`,
         },
       ];
-      const rowHeight = rows2.length > 4 ? 18 : 22;
+      const rowHeight = rows2.length > 4 ? 17 : 21;
       const left = 358;
-      let top = TOTALS_TOP;
-      for (const row of rows2) {
-        page.frame(left, top - rowHeight, INNER.right - left, rowHeight, 0.8);
-        page.text(left + 6, top - rowHeight + 7, row.label, 10, true);
-        page.right(INNER.right - 6, top - rowHeight + 7, inr(row.value), 10, true);
+      const rightW = INNER.right - left;
+      const cardTop = TOTALS_TOP - 4;
+      const rowsTotalH = rows2.length * rowHeight;
+
+      // Soft shadow behind tax breakdown box
+      drawRoundRect(page, left + 2, cardTop - rowsTotalH - 2, rightW, rowsTotalH, 4, {
+        fill: obsidian,
+        fillOpacity: 0.06,
+      });
+      drawRoundRect(page, left, cardTop - rowsTotalH, rightW, rowsTotalH, 4, {
+        fill: white,
+        stroke: slateBorder,
+        strokeWidth: 0.75,
+      });
+
+      let top = cardTop;
+      rows2.forEach((row, idx) => {
+        if (idx % 2 === 1) {
+          page.raw(`${mist[0]} ${mist[1]} ${mist[2]} rg ${left + 0.8} ${top - rowHeight + 0.5} ${rightW - 1.6} ${rowHeight - 1} re f 0 g`);
+        }
+        if (idx > 0) {
+          page.raw(`${slateBorder[0]} ${slateBorder[1]} ${slateBorder[2]} RG 0.5 w ${left + 2} ${top} m ${INNER.right - 2} ${top} l S 0 G`);
+        }
+        page.text(left + 7, top - rowHeight + 7, row.label, 9.5, true);
+        page.right(INNER.right - 7, top - rowHeight + 7, inr(row.value), 9.5, true);
         top -= rowHeight;
-      }
-      page.frame(left, top - 24, INNER.right - left, 24, 0.8);
-      page.text(left + 6, top - 16, 'Total Invoice RS.', 11, true);
-      page.right(INNER.right - 6, top - 16, inr(invoice.total), 11, true);
-      top -= 24;
-      page.text(left + (INNER.right - left - 38) / 2, top - 16, 'E & O.E', 10, true);
-      // The foot: the customer signs on the left, the company on the right.
-      const foot = 56;
-      page.text(INNER.left + 4, foot, 'Customer Signature', 10, true);
+      });
+
+      // Premium rounded Obsidian + Gold Total Invoice RS. highlight bar with drop shadow
+      const totalBarH = 26;
+      const totalBarY = top - totalBarH - 4;
+      drawRoundRect(page, left + 2, totalBarY - 2, rightW, totalBarH, 5, {
+        fill: obsidian,
+        fillOpacity: 0.25,
+      });
+      drawRoundRect(page, left, totalBarY, rightW, totalBarH, 5, {
+        fill: obsidian,
+        stroke: gold,
+        strokeWidth: 1.1,
+      });
+      // Subtle teal sheen strip on top edge of total bar
+      page.withOpacity(0.22, () => {
+        page.raw(`${teal[0]} ${teal[1]} ${teal[2]} rg ${left + 2} ${totalBarY + totalBarH - 5} ${rightW - 4} 3.5 re f 0 g`);
+      });
+      page.styled(left + 8, totalBarY + 9, 'Total Invoice RS.', 10, 'F2', white);
+      const totStr = inr(invoice.total);
+      page.styled(
+        INNER.right - 8 - textWidth(totStr, 11) * 1.1,
+        totalBarY + 8.5,
+        totStr,
+        11,
+        'F2',
+        PALETTE.paleGold,
+      );
+
+      page.styled(left + (rightW - 36) / 2, totalBarY - 14, 'E & O.E', 9, 'F2', deepNavy);
+
+      // Architectural signature rules with gold end-accents above footer wave crest
+      const foot = 74;
+      page.raw(`${deepNavy[0]} ${deepNavy[1]} ${deepNavy[2]} RG 0.75 w ${INNER.left + 4} ${foot + 12} m ${INNER.left + 136} ${foot + 12} l S 0 G`);
+      page.raw(`${gold[0]} ${gold[1]} ${gold[2]} rg ${INNER.left + 4} ${foot + 10.8} 3 2.4 re f 0 g`);
+      page.styled(INNER.left + 4, foot, 'Customer Signature', 9, 'F2', deepNavy);
+
       const forCompany = `For ${company.name.toUpperCase()}`;
-      page.right(INNER.right - 10, foot, fit(forCompany, 220, 11), 11, true);
+      const forSize = forCompany.length > 26 ? 8.5 : 9.5;
+      const forText = fit(forCompany, 175, forSize);
+      // Helvetica-Bold uppercase glyphs average ~0.72em (W/M up to 0.94em), wider than textWidth()'s 0.55em fallback.
+      const estBoldWidth = [...forText].reduce(
+        (sum, ch) =>
+          sum +
+          (/[MW]/.test(ch)
+            ? 0.9
+            : /[A-Z]/.test(ch)
+              ? 0.72
+              : ch === ' '
+                ? 0.28
+                : 0.56) *
+            forSize,
+        0,
+      );
+      const sigRuleW = Math.min(220, Math.max(140, estBoldWidth + 8));
+      page.raw(`${deepNavy[0]} ${deepNavy[1]} ${deepNavy[2]} RG 0.75 w ${(INNER.right - 6 - sigRuleW).toFixed(2)} ${foot + 12} m ${INNER.right - 6} ${foot + 12} l S 0 G`);
+      page.raw(`${gold[0]} ${gold[1]} ${gold[2]} rg ${INNER.right - 9} ${foot + 10.8} 3 2.4 re f 0 g`);
+      page.styled(
+        INNER.right - 6 - estBoldWidth,
+        foot,
+        forText,
+        forSize,
+        'F2',
+        deepNavy,
+      );
     } else {
       page.text(INNER.right - 130, BODY_BOTTOM_OTHER - 14, 'Continued on next page', 8);
     }
     if (chunks.length > 1)
-      page.text(
-        (PAGE_WIDTH - 60) / 2,
-        FRAME.bottom + 6,
+      page.styled(
+        (PAGE_WIDTH - 54) / 2,
+        FRAME.bottom + 8,
         `Page ${pageIndex + 1} of ${chunks.length}`,
-        7,
+        7.5,
+        'F2',
+        white,
       );
   });
 

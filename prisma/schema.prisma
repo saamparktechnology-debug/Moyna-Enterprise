@@ -104,6 +104,7 @@ enum DiscrepancyResolution {
   RETURN
   CLAIM
   WRITE_OFF
+  REPLACEMENT_RECEIVED
 }
 
 enum KycStatus {
@@ -231,10 +232,13 @@ model User {
   userRoles UserRole[] @relation("UserRole_user")
   userBranches UserBranch[] @relation("UserBranch_user")
   goodsReceipts GoodsReceipt[] @relation("GoodsReceipt_receivedByUser")
+  verifiedGoodsReceipts GoodsReceipt[] @relation("GoodsReceipt_verifiedByUser")
   transferEvents TransferEvent[] @relation("TransferEvent_user")
   leads Lead[] @relation("Lead_assignedToUser")
   decidedExchanges Exchange[] @relation("Exchange_decider")
   decidedOutsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_decider")
+  paidOutOutsideTradeIns OutsideTradeIn[] @relation("OutsideTradeIn_paidOutBy")
+  approvedAssemblies Assembly[] @relation("Assembly_approver")
   decidedLeave LeaveRequest[] @relation("LeaveRequest_decider")
   correctedAttendance Attendance[] @relation("Attendance_corrector")
   editedPunches AttendancePunch[] @relation("AttendancePunch_editor")
@@ -275,6 +279,9 @@ model Branch {
   assemblyParts AssemblyPart[] @relation("AssemblyPart_branch")
   assemblyUnits AssemblyUnit[] @relation("AssemblyUnit_branch")
   assemblyReversals AssemblyReversal[] @relation("AssemblyReversal_branch")
+  assemblyLabours AssemblyLabour[] @relation("AssemblyLabour_branch")
+  assemblyOutsideParts AssemblyOutsidePart[] @relation("AssemblyOutsidePart_branch")
+  assemblyMissingItems AssemblyMissingItem[] @relation("AssemblyMissingItem_branch")
   staffAgreements StaffAgreement[] @relation("StaffAgreement_branch")
   messageCampaigns MessageCampaign[] @relation("MessageCampaign_branch")
   messageThreads MessageThread[] @relation("MessageThread_branch")
@@ -486,12 +493,14 @@ model Item {
   outsideTradeInVehicles OutsideTradeIn[] @relation("OutsideTradeIn_vehicleItem")
   outsideTradeInParts OutsideTradeInPart[] @relation("OutsideTradeInPart_item")
   assemblyParts AssemblyPart[] @relation("AssemblyPart_item")
+  assemblyMissingItems AssemblyMissingItem[] @relation("AssemblyMissingItem_item")
   stockLedgers StockLedger[] @relation("StockLedger_item")
   stockBalances StockBalance[] @relation("StockBalance_item")
   stockAdjustments StockAdjustment[] @relation("StockAdjustment_item")
   purchaseReturnLines PurchaseReturnLine[] @relation("PurchaseReturnLine_item")
   poLines PoLine[] @relation("PoLine_item")
   receiptLines ReceiptLine[] @relation("ReceiptLine_item")
+  discrepancyActualItems Discrepancy[] @relation("Discrepancy_actualItem")
   transferLines TransferLine[] @relation("TransferLine_item")
   invoiceLines InvoiceLine[] @relation("InvoiceLine_item")
   quotationLines QuotationLine[] @relation("QuotationLine_item")
@@ -745,6 +754,9 @@ model GoodsReceipt {
   receivedAt DateTime @map("received_at")
   deliveryNoteNo String? @map("delivery_note_no")
   note String? @map("note")
+  needsVerification Boolean @default(false) @map("needs_verification")
+  verifiedAt DateTime? @map("verified_at")
+  verifiedBy String? @map("verified_by") @db.Uuid
   createdBy String? @map("created_by") @db.Uuid
   updatedBy String? @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -753,6 +765,7 @@ model GoodsReceipt {
   branch Branch @relation("GoodsReceipt_branch", fields: [branchId], references: [id])
   po PurchaseOrder? @relation("GoodsReceipt_po", fields: [poId], references: [id])
   receivedByUser User @relation("GoodsReceipt_receivedByUser", fields: [receivedBy], references: [id])
+  verifiedByUser User? @relation("GoodsReceipt_verifiedByUser", fields: [verifiedBy], references: [id])
   receiptLines ReceiptLine[] @relation("ReceiptLine_receipt")
   @@unique([branchId, grnNo])
   @@index([branchId, createdAt])
@@ -849,6 +862,10 @@ model Discrepancy {
   status DiscrepancyStatus @default(OPEN) @map("status")
   resolution DiscrepancyResolution? @map("resolution")
   resolvedAt DateTime? @map("resolved_at")
+  isPostReceipt Boolean @default(false) @map("is_post_receipt")
+  note String? @map("note")
+  replacementNote String? @map("replacement_note")
+  actualItemId String? @map("actual_item_id") @db.Uuid
   createdBy String? @map("created_by") @db.Uuid
   updatedBy String? @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -857,6 +874,7 @@ model Discrepancy {
   branch Branch @relation("Discrepancy_branch", fields: [branchId], references: [id])
   receiptLine ReceiptLine? @relation("Discrepancy_receiptLine", fields: [receiptLineId], references: [id])
   transferLine TransferLine? @relation("Discrepancy_transferLine", fields: [transferLineId], references: [id])
+  actualItem Item? @relation("Discrepancy_actualItem", fields: [actualItemId], references: [id])
   purchaseReturns PurchaseReturn[] @relation("PurchaseReturn_discrepancy")
   @@index([branchId, status])
   @@index([receiptLineId])
@@ -1569,6 +1587,7 @@ model Staff {
   payrollRecords PayrollRecord[] @relation("PayrollRecord_staff")
   @@index([branchId])
   @@index([department])
+  assemblyLabours AssemblyLabour[] @relation("AssemblyLabour_staff")
   @@map("staff")
 }
 
@@ -1608,6 +1627,13 @@ model Assembly {
   costDisplay Decimal? @map("cost_display") @db.Decimal(14, 2)
   previousSellingPrice Decimal? @map("previous_selling_price") @db.Decimal(14, 2)
   note String? @map("note")
+  color String? @map("color")
+  assembledOn DateTime? @map("assembled_on") @db.Date
+  timeTakenMinutes Int? @map("time_taken_minutes")
+  approvalStatus String @default("APPROVED") @map("approval_status")
+  approvedBy String? @map("approved_by") @db.Uuid
+  approvedAt DateTime? @map("approved_at")
+  rejectionReason String? @map("rejection_reason")
   createdBy String? @map("created_by") @db.Uuid
   updatedBy String? @map("updated_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -1618,6 +1644,10 @@ model Assembly {
   parts AssemblyPart[] @relation("AssemblyPart_assembly")
   units AssemblyUnit[] @relation("AssemblyUnit_assembly")
   reversal AssemblyReversal? @relation("AssemblyReversal_assembly")
+  approver User? @relation("Assembly_approver", fields: [approvedBy], references: [id])
+  labours AssemblyLabour[] @relation("AssemblyLabour_assembly")
+  outsideParts AssemblyOutsidePart[] @relation("AssemblyOutsidePart_assembly")
+  missingItems AssemblyMissingItem[] @relation("AssemblyMissingItem_assembly")
   @@unique([branchId, assemblyNo])
   @@index([finishedItemId])
   @@index([createdAt])
@@ -1941,7 +1971,14 @@ model OutsideTradeIn {
   branchId String @map("branch_id") @db.Uuid
   tradeInNo String @map("trade_in_no")
   status ApprovalStatus @default(PENDING) @map("status")
-  invoiceId String @map("invoice_id") @db.Uuid
+  kind String @default("PART_PAYMENT") @map("kind")
+  invoiceId String? @map("invoice_id") @db.Uuid
+  sellerName String? @map("seller_name")
+  sellerPhone String? @map("seller_phone")
+  payoutModeCode String? @map("payout_mode_code")
+  payoutReference String? @map("payout_reference")
+  paidOutAt DateTime? @map("paid_out_at")
+  paidOutBy String? @map("paid_out_by") @db.Uuid
   vehicleDescription String @map("vehicle_description")
   sourceName String @map("source_name")
   sourceInvoiceNo String? @map("source_invoice_no")
@@ -1962,7 +1999,9 @@ model OutsideTradeIn {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   rowVersion Int @default(1) @map("row_version")
   branch Branch @relation("OutsideTradeIn_branch", fields: [branchId], references: [id])
-  invoice Invoice @relation("OutsideTradeIn_invoice", fields: [invoiceId], references: [id])
+  invoice Invoice? @relation("OutsideTradeIn_invoice", fields: [invoiceId], references: [id])
+  payoutMode PaymentMode? @relation("OutsideTradeIn_payoutMode", fields: [payoutModeCode], references: [code])
+  paidOutByUser User? @relation("OutsideTradeIn_paidOutBy", fields: [paidOutBy], references: [id])
   vehicleItem Item? @relation("OutsideTradeIn_vehicleItem", fields: [vehicleItemId], references: [id])
   decider User? @relation("OutsideTradeIn_decider", fields: [decidedBy], references: [id])
   tradeInPayment Payment? @relation("OutsideTradeIn_tradeInPayment", fields: [tradeInPaymentId], references: [id])
@@ -2333,6 +2372,7 @@ model PaymentMode {
   refunds CustomerRefund[] @relation("CustomerRefund_mode")
   recurringExpenses RecurringExpense[] @relation("RecurringExpense_paymentMode")
   expenses Expense[] @relation("Expense_paymentMode")
+  outsideTradeInsPayout OutsideTradeIn[] @relation("OutsideTradeIn_payoutMode")
   @@map("payment_modes")
 }
 
@@ -2683,4 +2723,63 @@ model Expense {
   @@index([branchId, status, dueDate])
   @@index([categoryId])
   @@map("expenses")
+}
+
+model AssemblyLabour {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  assemblyId String @map("assembly_id") @db.Uuid
+  staffId String? @map("staff_id") @db.Uuid
+  workerName String @map("worker_name")
+  role String? @map("role")
+  minutesWorked Int? @map("minutes_worked")
+  wageAmount Decimal? @map("wage_amount") @db.Decimal(14, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  branch Branch @relation("AssemblyLabour_branch", fields: [branchId], references: [id])
+  assembly Assembly @relation("AssemblyLabour_assembly", fields: [assemblyId], references: [id], onDelete: Cascade)
+  staff Staff? @relation("AssemblyLabour_staff", fields: [staffId], references: [id])
+  @@index([assemblyId])
+  @@index([branchId])
+  @@index([staffId])
+  @@map("assembly_labours")
+}
+
+model AssemblyOutsidePart {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  assemblyId String @map("assembly_id") @db.Uuid
+  name String @map("name")
+  qty Decimal @map("qty") @db.Decimal(14, 3)
+  unit String? @map("unit")
+  unitCost Decimal? @map("unit_cost") @db.Decimal(14, 2)
+  vendor String? @map("vendor")
+  note String? @map("note")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  branch Branch @relation("AssemblyOutsidePart_branch", fields: [branchId], references: [id])
+  assembly Assembly @relation("AssemblyOutsidePart_assembly", fields: [assemblyId], references: [id], onDelete: Cascade)
+  @@index([assemblyId])
+  @@index([branchId])
+  @@map("assembly_outside_parts")
+}
+
+model AssemblyMissingItem {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  branchId String @map("branch_id") @db.Uuid
+  assemblyId String @map("assembly_id") @db.Uuid
+  itemId String? @map("item_id") @db.Uuid
+  name String @map("name")
+  qty Int @map("qty")
+  status String @default("MISSING") @map("status")
+  note String? @map("note")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  branch Branch @relation("AssemblyMissingItem_branch", fields: [branchId], references: [id])
+  assembly Assembly @relation("AssemblyMissingItem_assembly", fields: [assemblyId], references: [id], onDelete: Cascade)
+  item Item? @relation("AssemblyMissingItem_item", fields: [itemId], references: [id])
+  @@index([assemblyId])
+  @@index([branchId])
+  @@index([itemId])
+  @@map("assembly_missing_items")
 }
