@@ -305,7 +305,7 @@ export class MessagingWorkspaceService {
       const resolvedBranch = await this.resolveBranchId(tx, branchId);
       const row = await this.findSettingsForBranch(tx, resolvedBranch);
       return {
-        whatsappEnabled: row?.whatsappEnabled ?? false,
+        whatsappEnabled: row?.whatsappEnabled ?? this.envWhatsApp.configured,
         phoneNumberId: row?.phoneNumberId ?? (this.env.WHATSAPP_PHONE_NUMBER_ID || null),
         wabaId: row?.wabaId ?? null,
         hasAccessToken: Boolean(row?.accessToken || this.env.WHATSAPP_TOKEN),
@@ -335,24 +335,31 @@ export class MessagingWorkspaceService {
     await this.transactions.run(async (tx) => {
       const resolvedBranch = await this.resolveBranchId(tx, branchId);
       const existing = await tx.messagingSettings.findUnique({ where: { branchId: resolvedBranch } });
+      const fallback = existing ? null : await this.findSettingsForBranch(tx, resolvedBranch);
       const data: Prisma.MessagingSettingsUncheckedCreateInput = {
         branchId: resolvedBranch,
-        whatsappEnabled: input.whatsappEnabled ?? existing?.whatsappEnabled ?? false,
+        whatsappEnabled:
+          input.whatsappEnabled ?? existing?.whatsappEnabled ?? fallback?.whatsappEnabled ?? false,
         phoneNumberId:
-          input.phoneNumberId !== undefined ? input.phoneNumberId : (existing?.phoneNumberId ?? null),
-        wabaId: input.wabaId !== undefined ? input.wabaId : (existing?.wabaId ?? null),
+          input.phoneNumberId !== undefined
+            ? input.phoneNumberId
+            : (existing?.phoneNumberId ?? fallback?.phoneNumberId ?? null),
+        wabaId:
+          input.wabaId !== undefined ? input.wabaId : (existing?.wabaId ?? fallback?.wabaId ?? null),
         accessToken:
           input.accessToken && !input.accessToken.includes('••••')
             ? input.accessToken
             : input.accessToken === null
               ? null
-              : (existing?.accessToken ?? null),
+              : (existing?.accessToken ?? fallback?.accessToken ?? null),
         appSecret:
           input.appSecret !== undefined
             ? input.appSecret
-            : (existing?.appSecret ?? null),
+            : (existing?.appSecret ?? fallback?.appSecret ?? null),
         verifyToken:
-          input.verifyToken !== undefined ? input.verifyToken : (existing?.verifyToken ?? null),
+          input.verifyToken !== undefined
+            ? input.verifyToken
+            : (existing?.verifyToken ?? fallback?.verifyToken ?? null),
         countryCode: input.countryCode ?? existing?.countryCode ?? '91',
         templateLanguage: input.templateLanguage ?? existing?.templateLanguage ?? 'en',
         defaultTemplateName:
